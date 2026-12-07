@@ -7,7 +7,7 @@
   var pct = function (x, d) { return fmt(100 * x, d === undefined ? 1 : d); };
   var DT = 5, SPEED = 180;                       // simulated seconds per step; sim seconds per real second
 
-  var state = { p: M.defaults(), scenario: null, hours: 2, run: null, t: 0, paused: false, out: null, uq: null, uqTimer: null, last: null };
+  var state = { p: M.defaults(), scenario: null, hours: 2, run: null, t: 0, paused: false, out: null, uq: null, uqTimer: null };
 
   // ---- inputs ----------------------------------------------------------------
   var TEXT = ['massKg', 'pumpFlowMlPerKgMin', 'gasToBloodRatio', 'roomC', 'bathC', 'lungFraction'];
@@ -23,8 +23,8 @@
     $('inputMsg').textContent = '';
   }
   function onText(ev) {
-    var e = ev.target, k = e.id, raw = e.value.trim().replace(',', '.');
-    var v = raw === '' ? NaN : Number(raw);
+    var e = ev.target, k = e.id, raw = e.value.trim();
+    var v = raw === '' || /[.,].*[.,]|,\d{3}$/.test(raw) ? NaN : Number(raw.replace(',', '.'));   // "3,5" is 3.5; "1,000" and "1.000,5" are refused as ambiguous
     if (!Number.isFinite(v)) {
       e.classList.add('invalid');
       $('inputMsg').textContent = (raw === '' ? 'Empty value' : '"' + e.value + '" is not a number') + ' for ' + k + '; the last valid value (' + state.p[k] + ') is kept.';
@@ -61,14 +61,16 @@
   }
 
   // ---- compute ------------------------------------------------------------------
-  // Bath setting at which the patient holds 37 C. Searched on the SI object so
+  // Bath setting at which the patient holds 37 C, searched on the SI object so
   // that the registry clamp (40 C) does not hide a value above the ELSO limit.
+  // NaN when even 60 C is not enough (pump stopped, say).
   function bathFor37(p) {
     var lo = 30, hi = 60, si = M.read(Object.assign({}, p, { heOn: 1 })).si;
-    for (var i = 0; i < 60; i++) { var mid = 0.5 * (lo + hi); si.bathC = mid; if (M.thermalSteady(si).Tp < 37) lo = mid; else hi = mid; }
+    var tpAt = function (b) { si.bathC = b; return M.thermalSteady(si).Tp; };
+    if (tpAt(hi) < 37) return NaN;
+    for (var i = 0; i < 60; i++) { var mid = 0.5 * (lo + hi); if (tpAt(mid) < 37) lo = mid; else hi = mid; }
     return 0.5 * (lo + hi);
   }
-  function withFlow(p, QL) { var q0 = M.read(p).si.p; return Object.assign({}, p, { pumpFlowMlPerKgMin: QL * 1000 / q0.massKg }); }
   function steadyTp(p, set) { return M.thermalSteady(Object.assign({}, p, set)).Tp; }
 
   function recompute() {
@@ -91,7 +93,7 @@
     out.tpGas = stGas.Tp; out.gasGainW = st.W.gas - stGas.W.gas;
     var both = M.thermalRun(Object.assign({}, p, { heOn: 0, warmerOn: 0 }), { hours: 1, dt: DT, s0: s0 });
     out.coolBoth = both.Tp[0] - both.Tp[both.Tp.length - 1];
-    var mf = M.maxFlow(p); out.qMax = mf.QLPerMin; out.qMaxWhy = mf.limit; out.saAtQmax = M.oxygen(withFlow(p, out.qMax)).Sa;
+    var mf = M.maxFlow(p); out.qMax = mf.QLPerMin; out.qMaxWhy = mf.limit; out.saAtQmax = M.oxygen(Object.assign({}, p, { pumpFlowMlPerKgMin: out.qMax * 1000 / q.massKg })).Sa;
     out.saRepo = M.oxygen(Object.assign({}, p, { recircFraction: 0.15 })).Sa;
     out.saHct = M.oxygen(p, { hbGPerDl: q.hctPatient * q.mchcGPerDl }).Sa;
     var pc = Object.assign({}, p, { primeHct: 0 }), pb = Object.assign({}, p, { primeHct: 0.35 });
@@ -131,7 +133,7 @@
     setText('rDO2', fmt(o.DO2MlPerMin, 1)); setText('rVO2', fmt(o.VO2MlPerMin, 1));
     setText('clampNote', out.clamped.length ? 'Clamped to the registry range: ' + out.clamped.map(function (k) { return k + ' → ' + q[k] + ' ' + P[k].unit; }).join('; ') : '');
     // scale
-    var lossAt37 = si.UA.total * (37 - q.roomC) + M.gasHeatLossW(37, p0(state.p));
+    var lossAt37 = si.UA.total * (37 - q.roomC) + M.gasHeatLossW(37, si);
     var areaC = Math.PI * (q.tubingIdInch * 0.0254 + 2 * q.tubingWallM) * q.tubingLengthM + q.oxygenatorAreaM2 + q.pumpHeadAreaM2;
     setText('sScaleRatio', fmt(pr.ratio, 2)); setText('sScaleHeat', fmt(lossAt37 / si.metabolicW, 1)); setText('sScaleFlow', fmt(Q / CO, 2));
     setText('tBlood', fmt(pr.VbloodMl, 0)); setText('tPrime', fmt(pr.VprimeMl, 0)); setText('tRatioV', fmt(pr.ratio, 2));
@@ -143,7 +145,7 @@
     flag('sHeatFlag', st.Tp < 36 ? 'bad' : st.Tp < 36.5 || st.W.warmer >= q.warmerMaxW - 1e-6 ? 'warn' : 'ok', st.Tp < 36 ? 'below 36 °C' : st.Tp < 36.5 ? 'below 36.5 °C' : st.W.warmer >= q.warmerMaxW - 1e-6 ? 'warmer at full power' : 'holds');
     setText('wMet', fmt(st.W.met, 1)); setText('wEnv', fmt(st.W.env, 1)); setText('wWarm', fmt(st.W.warmer, 1)); setText('wRoom', fmt(st.W.room, 1));
     setText('wGas', fmt(st.W.gas, 2)); setText('wHe', fmt(st.W.he, 1)); setText('wExch', (st.W.exch >= 0 ? '+' : '−') + fmt(Math.abs(st.W.exch), 1));
-    setText('aBath', fmt(out.bathNeeded, 1)); setText('aBathLimit', out.bathNeeded > 40 ? 'the needed setting exceeds it' : 'the needed setting is within it');
+    setText('aBath', fmt(out.bathNeeded, 1)); setText('aBathLimit', !Number.isFinite(out.bathNeeded) ? 'no bath setting up to 60 °C reaches 37 °C' : out.bathNeeded > 40 ? 'the needed setting exceeds it' : 'the needed setting is within it');
     setText('aShortM', fmt(out.shortM, 2)); setText('aShort', fmt(out.tpShort, 1)); setText('aInsulH', fmt(out.insulH, 0)); setText('aInsul', fmt(out.tpInsul, 1)); setText('aGas', fmt(out.tpGas, 1)); setText('aGasW', fmt(out.gasGainW, 2));
     setText('aWarm', fmt(st.W.warmer, 1)); setText('aWarmMax', fmt(q.warmerMaxW, 0)); setText('aWarmCool', fmt(out.coolBoth, 1));
     // oxygen
@@ -168,7 +170,6 @@
     Array.prototype.forEach.call($('scenarios').querySelectorAll('button'), function (b) { b.classList.toggle('active', b.dataset.id === state.scenario); });
     drawSatChart(); drawHctChart(); drawTempChart(); updateLive();
   }
-  function p0(p) { return M.read(p).si; }
 
   function renderUq() {
     var u = state.uq; if (!u) return;
@@ -240,7 +241,7 @@
       var t = el('text', { x: lx + 20, y: T + 12 }, s.label); svg.appendChild(t);
       lx += 20 + s.label.length * 6.2 + 16;
     });
-    (spec.markers || []).forEach(function (m) { svg.appendChild(el('circle', { cx: sx(m.x), cy: sy(m.y), r: 4, 'class': 'marker' })); svg.appendChild(el('text', { x: sx(m.x) + 8, y: sy(m.y) + 4 }, m.label)); });
+    (spec.markers || []).forEach(function (m) { if (m.x < spec.x.min || m.x > spec.x.max) return; svg.appendChild(el('circle', { cx: sx(m.x), cy: sy(m.y), r: 4, 'class': 'marker' })); svg.appendChild(el('text', { x: sx(m.x) + 8, y: sy(m.y) + 4 }, m.label)); });
     return { sx: sx, sy: sy, T: T, H: H, B: B };
   }
   var tempScale = null;
@@ -250,15 +251,15 @@
     var step = Math.max(1, Math.floor(r.t.length / 300));
     var pts = function (arr) { var o = []; for (var i = 0; i < r.t.length; i += step) o.push([r.t[i] / 60, arr[i]]); o.push([r.t[r.t.length - 1] / 60, arr[r.t.length - 1]]); return o; };
     tempScale = drawChart($('chartTemp'), { x: { min: 0, max: state.hours * 60, label: 'time (min)' }, y: { min: lo, max: hi, label: 'temperature (°C)' },
-      series: [{ pts: pts(r.Tc), color: '#8fb3cc', label: 'circuit', labelRow: 1 }, { pts: pts(r.Tp), color: '#15202a', label: 'patient' }],
+      series: [{ pts: pts(r.Tc), color: '#8fb3cc', label: 'circuit' }, { pts: pts(r.Tp), color: '#15202a', label: 'patient' }],
       hlines: [{ y: 37, label: '37 °C' }] });
     $('chartTemp').appendChild(el('line', { id: 'tempCursor', 'class': 'cursor', x1: tempScale.sx(0), x2: tempScale.sx(0), y1: tempScale.T, y2: tempScale.H - tempScale.B }));
   }
   function drawSatChart() {
     var p = state.p, q = state.out.q, series = [];
-    [['Avalon 15 %', 0.15, '#2f7bb0'], ['Origen 38 %', 0.38, '#b8471f'], ['malpositioned 42 %', 0.42, '#5f6b76']].forEach(function (c, i) {
+    [['Avalon 15 %', 0.15, '#2f7bb0'], ['Origen 38 %', 0.38, '#b8471f'], ['malpositioned 42 %', 0.42, '#5f6b76']].forEach(function (c) {
       var pts = []; for (var f = 40; f <= P.pumpFlowMlPerKgMin.max; f += 4) pts.push([f, 100 * M.oxygen(Object.assign({}, p, { recircFraction: c[1], pumpFlowMlPerKgMin: f })).Sa]);
-      series.push({ pts: pts, color: c[2], label: c[0], labelRow: i });
+      series.push({ pts: pts, color: c[2], label: c[0] });
     });
     drawChart($('chartSat'), { x: { min: 40, max: P.pumpFlowMlPerKgMin.max, label: 'pump flow (mL/kg/min)' }, y: { min: 0, max: 100, label: 'arterial saturation (%)' }, series: series,
       hlines: [{ y: 100 * q.satTarget, label: 'ELSO target ' + pct(q.satTarget, 0) + ' %' }],
@@ -267,9 +268,9 @@
   }
   function drawHctChart() {
     var q = state.out.q, pr = state.out.pr, series = [];
-    [['red cells added (Hct 35 %)', 0.35, '#b8471f'], ['crystalloid', 0, '#2f7bb0']].forEach(function (c, i) {
+    [['red cells added (Hct 35 %)', 0.35, '#b8471f'], ['crystalloid', 0, '#2f7bb0']].forEach(function (c) {
       var pts = []; for (var v = 50; v <= 450; v += 10) pts.push([v, 100 * M.mixHct(q.hctPatient, pr.VbloodMl, c[1], v)]);
-      series.push({ pts: pts, color: c[2], label: c[0], labelRow: i });
+      series.push({ pts: pts, color: c[2], label: c[0] });
     });
     drawChart($('chartHct'), { x: { min: 50, max: 450, label: 'prime volume (mL)' }, y: { min: 0, max: 60, label: 'haematocrit after connection (%)' }, series: series,
       hlines: [{ y: 30, label: 'ELSO infant prime target 30–40 %' }], vlines: [{ x: pr.VbloodMl, label: 'blood volume', cls: 'cursor' }],
@@ -317,9 +318,10 @@
       this.href = URL.createObjectURL(blob);
     });
     Array.prototype.forEach.call(document.querySelectorAll('#contents a'), function (a) {
-      a.addEventListener('click', function () { var d = document.querySelector(a.getAttribute('href')); if (d) d.open = true; });
+      a.addEventListener('click', function () { var d = $(a.getAttribute('href').slice(1)); if (d) d.open = true; });
     });
-    if (location.hash) { var d = document.querySelector(location.hash); if (d && d.tagName === 'DETAILS') d.open = true; }
+    var target = location.hash && $(location.hash.slice(1));   // getElementById: querySelector throws on a hash like "#1"
+    if (target && target.tagName === 'DETAILS') target.open = true;
     $('controls').addEventListener('submit', function (e) { e.preventDefault(); });
     recompute();
     requestAnimationFrame(frame);

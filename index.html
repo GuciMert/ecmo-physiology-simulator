@@ -757,7 +757,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     W.warmer = si.warmerOn ? Math.min(si.warmerMaxW, Math.max(0, si.warmerMaxW * (si.warmerSetC - s.Tp) / si.p.warmerBandK)) : 0;
     W.exch = si.mdot * si.c * (s.Tc - s.Tp);                           // into the patient
     W.room = si.UA.total * (s.Tc - si.roomC);
-    W.gas = si.GF > 0 ? si.GF * (si.gasRho * si.gasCp * (s.Tc - si.gasInC) + satVapourDensity(s.Tc) * si.L) : 0;
+    W.gas = gasHeatLossW(s.Tc, si);
     W.he = si.heOn ? si.eps * si.mdot * si.c * (si.bathC - s.Tc) : 0;
     return {
       dTp: (W.met - W.env + W.warmer + W.exch) / si.Cp,
@@ -775,19 +775,16 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
              Tc: s.Tc + dt / 6 * (k1.dTc + 2 * k2.dTc + 2 * k3.dTc + k4.dTc) };
   }
 
-  // opts: {hours, dt, events:[{t, set:{key:value}}], s0:{Tp,Tc}}
+  // opts: {hours, dt, s0:{Tp,Tc}}. Without s0 the patient starts at 37 C and
+  // the circuit at the prime temperature.
   function thermalRun(p, opts) {
-    var hours = opts.hours || 2, dt = opts.dt || 1;
-    var q = Object.assign({}, p), si = read(q).si;
+    var hours = opts.hours === undefined ? 2 : opts.hours, dt = opts.dt || 1, si = read(p).si;
     var s = opts.s0 ? { Tp: opts.s0.Tp, Tc: opts.s0.Tc } : { Tp: 37, Tc: si.primeC };
-    var events = (opts.events || []).slice().sort(function (a, b) { return a.t - b.t; }), ev = 0;
     var n = Math.round(hours * 3600 / dt);
     var out = { t: [0], Tp: [s.Tp], Tc: [s.Tc], W: [thermalRates(s, si).W] };
     for (var i = 1; i <= n; i++) {
-      var t = i * dt;
-      while (ev < events.length && events[ev].t <= t - dt) { Object.assign(q, events[ev].set); si = read(q).si; ev++; }
       s = thermalStep(s, si, dt);
-      out.t.push(t); out.Tp.push(s.Tp); out.Tc.push(s.Tc); out.W.push(thermalRates(s, si).W);
+      out.t.push(i * dt); out.Tp.push(s.Tp); out.Tc.push(s.Tc); out.W.push(thermalRates(s, si).W);
     }
     return out;
   }
@@ -831,10 +828,8 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
 
   // Mojoli et al. 2015, experiment A: circuit only, held at Tset by the heat
   // exchanger. At steady state the exchanger supplies the room and gas losses.
-  function mojoliSweep(p, opts) {
-    var q = Object.assign({}, p);
-    if (!(opts && opts.fitted)) q.adultUAFitFactor = 1;
-    var rd = read(q), si = rd.si, UA = circuitUA(si.p, true).total, rows = [];
+  function mojoliSweep(p) {
+    var si = read(p).si, UA = circuitUA(si.p, true).total, rows = [];
     [1, 3, 5].forEach(function (BF) {
       [0, 5, 10].forEach(function (GF) {
         [36, 37, 38, 39].forEach(function (Tset) {
@@ -846,7 +841,6 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     });
     return rows;
   }
-
 
   // ---- oxygen transport and recirculation ---------------------------------
   function o2Content(sat, po2MmHg, hbGPerDl) { return 1.34 * hbGPerDl * sat + 0.003 * po2MmHg; }   // mL/dL
@@ -889,7 +883,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     var Ca = arterial(Cv);
     var dVen = 0.003 * PO2_VEN, dOut = 0.003 * q.outletPo2MmHg;
     var dIn = R * dOut + (1 - R) * dVen, dPa = a * dOut + (1 - a) * dVen, dA = (1 - f) * dPa + f * 0.003 * PO2_ART;
-    var sat = function (C, d) { return Math.min(1, Math.max(0, (C - d) / (1.34 * hb))); };
+    var sat = function (C, d) { return hb > 0 ? Math.min(1, Math.max(0, (C - d) / (1.34 * hb))) : 0; };
     return { Q: Q, CO: CO, hbGPerDl: hb, R: R, Qeff: Qeff, capped: capped, rated: state.rated, deficit: deficit,
       Cv: Cv, Cin: state.Cin, Cout: state.Cout, Cpa: state.Cpa, Ca: Ca,
       Sv: sat(Cv, dVen), Spre: sat(state.Cin, dIn), Spost: sat(state.Cout, dOut), Sa: sat(Ca, dA),
@@ -906,7 +900,6 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     return ((1 - f) * a * Cout + f * Csat - k) / (1 - (1 - f) * (1 - a));
   }
 
-
   // ---- prime, haemodilution and circuit pressures ---------------------------
   function mixHct(hctPatient, VbloodMl, hctPrime, VprimeMl) {
     return (hctPatient * VbloodMl + hctPrime * VprimeMl) / (VbloodMl + VprimeMl);
@@ -920,8 +913,9 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
       hctAfter: { crystalloid: mixHct(q.hctPatient, Vblood, 0, Vprime), blood: mixHct(q.hctPatient, Vblood, 0.35, Vprime) } };
   }
 
-  // ELSO II.J: flow through 1 m at 100 mmHg; resistance scales with 1/ID^4
-  // between the tabulated sizes (laminar scaling, interpolated in log space).
+  // ELSO II.J: flow through 1 m of tubing at 100 mmHg. Between the tabulated
+  // sizes the resistance is interpolated log-log; outside the table it follows
+  // the laminar 1/ID^4 scaling from the nearest size.
   var ELSO_TUBING = [[0.1875, 1.2], [0.25, 2.5], [0.375, 5], [0.5, 10]];
   function tubingResistance(idInch) {                       // mmHg per (L/min) per m
     var t = ELSO_TUBING, i;
@@ -1017,7 +1011,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
   }
   function uncertainty(p, n, seed) {
-    n = n || 400; var rnd = mulberry32(seed || 1);
+    n = n || 400; seed = seed === undefined ? 1 : seed; var rnd = mulberry32(seed);
     var keys = Object.keys(P).filter(function (k) { return P[k].uq; });
     var inputs = keys.map(function (k) { return { key: k, min: P[k].min, max: P[k].max }; });
     var strata = keys.map(function () {
@@ -1040,7 +1034,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
       var v = out[k].slice().sort(function (a, b) { return a - b; });
       res[k] = { p5: percentile(v, 0.05), p50: percentile(v, 0.5), p95: percentile(v, 0.95), min: v[0], max: v[v.length - 1] };
     });
-    return { n: n, seed: seed || 1, inputs: inputs, outputs: res };
+    return { n: n, seed: seed, inputs: inputs, outputs: res };
   }
 
   // The checks the Node tests make, as rows the page can display.
@@ -1084,7 +1078,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
       var v = mj.filter(function (r) { return r.GF === GF && r.Tset === Ts; }).map(function (r) { return r.heW; });
       spread = Math.max(spread, (Math.max.apply(null, v) - Math.min.apply(null, v)) / (v.reduce(function (a, b) { return a + b; }) / v.length));
     }); });
-    row('mojoli_bf', 'Mojoli sweep: heat loss independent of blood flow', spread, 0, 0.01, 'relative spread over BF');
+    row('mojoli_bf', 'Mojoli sweep: heat loss independent of blood flow (true by construction: the well-mixed circuit has no blood-flow term)', spread, 0, 0.01, 'relative spread over BF');
     var at = function (GF, Ts) { return mj.filter(function (r) { return r.BF === 3 && r.GF === GF && r.Tset === Ts; })[0].heW; };
     row('mojoli_gf', 'Mojoli sweep: heat loss rises with gas flow', (at(10, 37) > at(5, 37) && at(5, 37) > at(0, 37)) ? 1 : 0, 1, 0, '1 = monotone');
     var pf = Object.assign({}, p, { recircFraction: 0.3 }), of = oxygen(pf);
@@ -1137,7 +1131,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
   var pct = function (x, d) { return fmt(100 * x, d === undefined ? 1 : d); };
   var DT = 5, SPEED = 180;                       // simulated seconds per step; sim seconds per real second
 
-  var state = { p: M.defaults(), scenario: null, hours: 2, run: null, t: 0, paused: false, out: null, uq: null, uqTimer: null, last: null };
+  var state = { p: M.defaults(), scenario: null, hours: 2, run: null, t: 0, paused: false, out: null, uq: null, uqTimer: null };
 
   // ---- inputs ----------------------------------------------------------------
   var TEXT = ['massKg', 'pumpFlowMlPerKgMin', 'gasToBloodRatio', 'roomC', 'bathC', 'lungFraction'];
@@ -1153,8 +1147,8 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     $('inputMsg').textContent = '';
   }
   function onText(ev) {
-    var e = ev.target, k = e.id, raw = e.value.trim().replace(',', '.');
-    var v = raw === '' ? NaN : Number(raw);
+    var e = ev.target, k = e.id, raw = e.value.trim();
+    var v = raw === '' || /[.,].*[.,]|,\d{3}$/.test(raw) ? NaN : Number(raw.replace(',', '.'));   // "3,5" is 3.5; "1,000" and "1.000,5" are refused as ambiguous
     if (!Number.isFinite(v)) {
       e.classList.add('invalid');
       $('inputMsg').textContent = (raw === '' ? 'Empty value' : '"' + e.value + '" is not a number') + ' for ' + k + '; the last valid value (' + state.p[k] + ') is kept.';
@@ -1191,14 +1185,16 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
   }
 
   // ---- compute ------------------------------------------------------------------
-  // Bath setting at which the patient holds 37 C. Searched on the SI object so
+  // Bath setting at which the patient holds 37 C, searched on the SI object so
   // that the registry clamp (40 C) does not hide a value above the ELSO limit.
+  // NaN when even 60 C is not enough (pump stopped, say).
   function bathFor37(p) {
     var lo = 30, hi = 60, si = M.read(Object.assign({}, p, { heOn: 1 })).si;
-    for (var i = 0; i < 60; i++) { var mid = 0.5 * (lo + hi); si.bathC = mid; if (M.thermalSteady(si).Tp < 37) lo = mid; else hi = mid; }
+    var tpAt = function (b) { si.bathC = b; return M.thermalSteady(si).Tp; };
+    if (tpAt(hi) < 37) return NaN;
+    for (var i = 0; i < 60; i++) { var mid = 0.5 * (lo + hi); if (tpAt(mid) < 37) lo = mid; else hi = mid; }
     return 0.5 * (lo + hi);
   }
-  function withFlow(p, QL) { var q0 = M.read(p).si.p; return Object.assign({}, p, { pumpFlowMlPerKgMin: QL * 1000 / q0.massKg }); }
   function steadyTp(p, set) { return M.thermalSteady(Object.assign({}, p, set)).Tp; }
 
   function recompute() {
@@ -1221,7 +1217,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     out.tpGas = stGas.Tp; out.gasGainW = st.W.gas - stGas.W.gas;
     var both = M.thermalRun(Object.assign({}, p, { heOn: 0, warmerOn: 0 }), { hours: 1, dt: DT, s0: s0 });
     out.coolBoth = both.Tp[0] - both.Tp[both.Tp.length - 1];
-    var mf = M.maxFlow(p); out.qMax = mf.QLPerMin; out.qMaxWhy = mf.limit; out.saAtQmax = M.oxygen(withFlow(p, out.qMax)).Sa;
+    var mf = M.maxFlow(p); out.qMax = mf.QLPerMin; out.qMaxWhy = mf.limit; out.saAtQmax = M.oxygen(Object.assign({}, p, { pumpFlowMlPerKgMin: out.qMax * 1000 / q.massKg })).Sa;
     out.saRepo = M.oxygen(Object.assign({}, p, { recircFraction: 0.15 })).Sa;
     out.saHct = M.oxygen(p, { hbGPerDl: q.hctPatient * q.mchcGPerDl }).Sa;
     var pc = Object.assign({}, p, { primeHct: 0 }), pb = Object.assign({}, p, { primeHct: 0.35 });
@@ -1261,7 +1257,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     setText('rDO2', fmt(o.DO2MlPerMin, 1)); setText('rVO2', fmt(o.VO2MlPerMin, 1));
     setText('clampNote', out.clamped.length ? 'Clamped to the registry range: ' + out.clamped.map(function (k) { return k + ' → ' + q[k] + ' ' + P[k].unit; }).join('; ') : '');
     // scale
-    var lossAt37 = si.UA.total * (37 - q.roomC) + M.gasHeatLossW(37, p0(state.p));
+    var lossAt37 = si.UA.total * (37 - q.roomC) + M.gasHeatLossW(37, si);
     var areaC = Math.PI * (q.tubingIdInch * 0.0254 + 2 * q.tubingWallM) * q.tubingLengthM + q.oxygenatorAreaM2 + q.pumpHeadAreaM2;
     setText('sScaleRatio', fmt(pr.ratio, 2)); setText('sScaleHeat', fmt(lossAt37 / si.metabolicW, 1)); setText('sScaleFlow', fmt(Q / CO, 2));
     setText('tBlood', fmt(pr.VbloodMl, 0)); setText('tPrime', fmt(pr.VprimeMl, 0)); setText('tRatioV', fmt(pr.ratio, 2));
@@ -1273,7 +1269,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     flag('sHeatFlag', st.Tp < 36 ? 'bad' : st.Tp < 36.5 || st.W.warmer >= q.warmerMaxW - 1e-6 ? 'warn' : 'ok', st.Tp < 36 ? 'below 36 °C' : st.Tp < 36.5 ? 'below 36.5 °C' : st.W.warmer >= q.warmerMaxW - 1e-6 ? 'warmer at full power' : 'holds');
     setText('wMet', fmt(st.W.met, 1)); setText('wEnv', fmt(st.W.env, 1)); setText('wWarm', fmt(st.W.warmer, 1)); setText('wRoom', fmt(st.W.room, 1));
     setText('wGas', fmt(st.W.gas, 2)); setText('wHe', fmt(st.W.he, 1)); setText('wExch', (st.W.exch >= 0 ? '+' : '−') + fmt(Math.abs(st.W.exch), 1));
-    setText('aBath', fmt(out.bathNeeded, 1)); setText('aBathLimit', out.bathNeeded > 40 ? 'the needed setting exceeds it' : 'the needed setting is within it');
+    setText('aBath', fmt(out.bathNeeded, 1)); setText('aBathLimit', !Number.isFinite(out.bathNeeded) ? 'no bath setting up to 60 °C reaches 37 °C' : out.bathNeeded > 40 ? 'the needed setting exceeds it' : 'the needed setting is within it');
     setText('aShortM', fmt(out.shortM, 2)); setText('aShort', fmt(out.tpShort, 1)); setText('aInsulH', fmt(out.insulH, 0)); setText('aInsul', fmt(out.tpInsul, 1)); setText('aGas', fmt(out.tpGas, 1)); setText('aGasW', fmt(out.gasGainW, 2));
     setText('aWarm', fmt(st.W.warmer, 1)); setText('aWarmMax', fmt(q.warmerMaxW, 0)); setText('aWarmCool', fmt(out.coolBoth, 1));
     // oxygen
@@ -1298,7 +1294,6 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     Array.prototype.forEach.call($('scenarios').querySelectorAll('button'), function (b) { b.classList.toggle('active', b.dataset.id === state.scenario); });
     drawSatChart(); drawHctChart(); drawTempChart(); updateLive();
   }
-  function p0(p) { return M.read(p).si; }
 
   function renderUq() {
     var u = state.uq; if (!u) return;
@@ -1370,7 +1365,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
       var t = el('text', { x: lx + 20, y: T + 12 }, s.label); svg.appendChild(t);
       lx += 20 + s.label.length * 6.2 + 16;
     });
-    (spec.markers || []).forEach(function (m) { svg.appendChild(el('circle', { cx: sx(m.x), cy: sy(m.y), r: 4, 'class': 'marker' })); svg.appendChild(el('text', { x: sx(m.x) + 8, y: sy(m.y) + 4 }, m.label)); });
+    (spec.markers || []).forEach(function (m) { if (m.x < spec.x.min || m.x > spec.x.max) return; svg.appendChild(el('circle', { cx: sx(m.x), cy: sy(m.y), r: 4, 'class': 'marker' })); svg.appendChild(el('text', { x: sx(m.x) + 8, y: sy(m.y) + 4 }, m.label)); });
     return { sx: sx, sy: sy, T: T, H: H, B: B };
   }
   var tempScale = null;
@@ -1380,15 +1375,15 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     var step = Math.max(1, Math.floor(r.t.length / 300));
     var pts = function (arr) { var o = []; for (var i = 0; i < r.t.length; i += step) o.push([r.t[i] / 60, arr[i]]); o.push([r.t[r.t.length - 1] / 60, arr[r.t.length - 1]]); return o; };
     tempScale = drawChart($('chartTemp'), { x: { min: 0, max: state.hours * 60, label: 'time (min)' }, y: { min: lo, max: hi, label: 'temperature (°C)' },
-      series: [{ pts: pts(r.Tc), color: '#8fb3cc', label: 'circuit', labelRow: 1 }, { pts: pts(r.Tp), color: '#15202a', label: 'patient' }],
+      series: [{ pts: pts(r.Tc), color: '#8fb3cc', label: 'circuit' }, { pts: pts(r.Tp), color: '#15202a', label: 'patient' }],
       hlines: [{ y: 37, label: '37 °C' }] });
     $('chartTemp').appendChild(el('line', { id: 'tempCursor', 'class': 'cursor', x1: tempScale.sx(0), x2: tempScale.sx(0), y1: tempScale.T, y2: tempScale.H - tempScale.B }));
   }
   function drawSatChart() {
     var p = state.p, q = state.out.q, series = [];
-    [['Avalon 15 %', 0.15, '#2f7bb0'], ['Origen 38 %', 0.38, '#b8471f'], ['malpositioned 42 %', 0.42, '#5f6b76']].forEach(function (c, i) {
+    [['Avalon 15 %', 0.15, '#2f7bb0'], ['Origen 38 %', 0.38, '#b8471f'], ['malpositioned 42 %', 0.42, '#5f6b76']].forEach(function (c) {
       var pts = []; for (var f = 40; f <= P.pumpFlowMlPerKgMin.max; f += 4) pts.push([f, 100 * M.oxygen(Object.assign({}, p, { recircFraction: c[1], pumpFlowMlPerKgMin: f })).Sa]);
-      series.push({ pts: pts, color: c[2], label: c[0], labelRow: i });
+      series.push({ pts: pts, color: c[2], label: c[0] });
     });
     drawChart($('chartSat'), { x: { min: 40, max: P.pumpFlowMlPerKgMin.max, label: 'pump flow (mL/kg/min)' }, y: { min: 0, max: 100, label: 'arterial saturation (%)' }, series: series,
       hlines: [{ y: 100 * q.satTarget, label: 'ELSO target ' + pct(q.satTarget, 0) + ' %' }],
@@ -1397,9 +1392,9 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
   }
   function drawHctChart() {
     var q = state.out.q, pr = state.out.pr, series = [];
-    [['red cells added (Hct 35 %)', 0.35, '#b8471f'], ['crystalloid', 0, '#2f7bb0']].forEach(function (c, i) {
+    [['red cells added (Hct 35 %)', 0.35, '#b8471f'], ['crystalloid', 0, '#2f7bb0']].forEach(function (c) {
       var pts = []; for (var v = 50; v <= 450; v += 10) pts.push([v, 100 * M.mixHct(q.hctPatient, pr.VbloodMl, c[1], v)]);
-      series.push({ pts: pts, color: c[2], label: c[0], labelRow: i });
+      series.push({ pts: pts, color: c[2], label: c[0] });
     });
     drawChart($('chartHct'), { x: { min: 50, max: 450, label: 'prime volume (mL)' }, y: { min: 0, max: 60, label: 'haematocrit after connection (%)' }, series: series,
       hlines: [{ y: 30, label: 'ELSO infant prime target 30–40 %' }], vlines: [{ x: pr.VbloodMl, label: 'blood volume', cls: 'cursor' }],
@@ -1447,9 +1442,10 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
       this.href = URL.createObjectURL(blob);
     });
     Array.prototype.forEach.call(document.querySelectorAll('#contents a'), function (a) {
-      a.addEventListener('click', function () { var d = document.querySelector(a.getAttribute('href')); if (d) d.open = true; });
+      a.addEventListener('click', function () { var d = $(a.getAttribute('href').slice(1)); if (d) d.open = true; });
     });
-    if (location.hash) { var d = document.querySelector(location.hash); if (d && d.tagName === 'DETAILS') d.open = true; }
+    var target = location.hash && $(location.hash.slice(1));   // getElementById: querySelector throws on a hash like "#1"
+    if (target && target.tagName === 'DETAILS') target.open = true;
     $('controls').addEventListener('submit', function (e) { e.preventDefault(); });
     recompute();
     requestAnimationFrame(frame);

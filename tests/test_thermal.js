@@ -112,6 +112,11 @@ T.test('mojoli_shape', () => {
     '-' + Math.max(...all).toFixed(1) + ' W; measured 58 +/- 12 W, range 37.5-90 W');
 });
 
+T.test('run_zero_hours', () => {
+  const r = M.thermalRun(M.defaults(), { hours: 0, dt: 5 });
+  T.ok(r.t.length === 1 && r.Tp[0] === 37, 'hours 0 gives the start point only, not a 2 h run');
+});
+
 T.test('warmer_band', () => {
   const p = M.defaults(), band = M.PARAMS.warmerBandK.value;
   T.ok(band > 0 && band < 1, 'proportional band ' + band + ' K in the registry');

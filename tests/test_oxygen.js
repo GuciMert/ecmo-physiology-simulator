@@ -41,7 +41,7 @@ T.test('no_recirculation_full_support', () => {
 
 T.test('qeff_capped', () => {
   const p = M.defaults(); p.recircFraction = 0; p.pumpFlowMlPerKgMin = 3 * p.cardiacOutputMlPerKgMin;
-  // pumpFlow is clamped by the registry max (200); set CO low instead so Q > CO
+  // pumpFlow is clamped by the registry max (260); set CO low instead so Q > CO
   p.cardiacOutputMlPerKgMin = 150; p.pumpFlowMlPerKgMin = 200;
   const o = M.oxygen(p);
   const si = M.read(p).si;

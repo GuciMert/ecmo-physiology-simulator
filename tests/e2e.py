@@ -60,11 +60,12 @@ with sync_playwright() as pw:
         page.click('#btnDefaults'); page.wait_for_timeout(300)
     missing = [s for s in ['heOff', 'batteryBathOff', 'coldPrime', 'crystalloidVsBlood', 'malposition', 'lowPrime'] if s not in changed]
     check(not missing, 'each scenario changes a reading' + ('' if not missing else ' (no change: ' + ', '.join(missing) + ')'))
-    # cold prime: circuit label at t=0 should be near room temperature
-    page.click('#scenarios button[data-id="coldPrime"]'); page.wait_for_timeout(200); page.click('#btnReset'); page.click('#btnPause'); page.wait_for_timeout(100)
-    tc0 = float(page.text_content('#lblTc'))
-    page.click('#btnPause')
-    check(tc0 < 30, 'cold prime starts the circuit at %.1f °C' % tc0)
+    # cold prime: the run starts with the circuit at room temperature (read from the export, which does not depend on the clock)
+    page.click('#scenarios button[data-id="coldPrime"]'); page.wait_for_timeout(300)
+    with page.expect_download() as dl:
+        page.click('#btnCsv')
+    first = [l for l in open(dl.value.path()).read().split('\n') if l and not l.startswith('#') and not l.startswith('t_s')][0].split(',')
+    check(abs(float(first[2]) - 22) < 1e-3, 'cold prime starts the circuit at %s °C' % first[2])
     page.click('#btnDefaults'); page.wait_for_timeout(300)
 
     # invalid input keeps the value
@@ -74,8 +75,15 @@ with sync_playwright() as pw:
     check('not a number' in msg and page.text_content('#lblMass') == before, 'non-numeric mass refused with a message, value kept')
     page.fill('#massKg', ''); page.wait_for_timeout(200)
     check('Empty' in page.text_content('#inputMsg') and page.text_content('#lblMass') == before, 'empty mass refused, value kept')
+    page.fill('#massKg', '1,000'); page.wait_for_timeout(200)
+    check('not a number' in page.text_content('#inputMsg') and page.text_content('#lblMass') == before, 'a thousands separator is refused, value kept')
+    page.fill('#massKg', '3,5'); page.wait_for_timeout(200)
+    check(page.text_content('#lblMass') == '3.5', 'a decimal comma is read (%s)' % page.text_content('#lblMass'))
     page.fill('#massKg', '3'); page.wait_for_timeout(200)
     check(page.text_content('#inputMsg').strip() == '', 'message cleared after a valid value')
+    page.fill('#pumpFlowMlPerKgMin', '0'); page.wait_for_timeout(300)
+    check('no bath setting' in page.text_content('#aBathLimit') and page.text_content('#aBath').strip() == '–', 'pump stopped: bath search reports that no setting reaches 37 (%s)' % page.text_content('#aBathLimit'))
+    page.fill('#pumpFlowMlPerKgMin', '120'); page.wait_for_timeout(300)
 
     # clamp note
     page.fill('#bathC', '45'); page.wait_for_timeout(300)
@@ -136,6 +144,10 @@ with sync_playwright() as pw:
     check('bad' in cls, 'oxygen section flagged when the target is missed (%s)' % cls)
 
     check(not errors, 'still no console errors at the end' + ('' if not errors else ': ' + '; '.join(errors)[:300]))
+
+    # a hash that is not a valid selector must not break start-up
+    page.goto(URL + '#1'); page.reload(); page.wait_for_timeout(500)
+    check(page.text_content('#lblTp').strip() not in ('', '–') and not errors, 'page initialises with the hash #1 (Tp %s)' % page.text_content('#lblTp'))
     browser.close()
 
 print('e2e: %d passed, %d failed' % (passed, failed))

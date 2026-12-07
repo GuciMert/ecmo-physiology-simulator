@@ -142,8 +142,8 @@
   "VprimeMl": 0.0
  },
  "limits": {
-  "TpK": 0.01,
-  "TcK": 0.01,
+  "TpK": 0.0001,
+  "TcK": 0.0001,
   "Sa": 1e-06,
   "Sv": 1e-06,
   "Cv": 1e-06,
@@ -151,5 +151,5 @@
   "VprimeMl": 1e-09
  },
  "pass": true,
- "index_sha256": "38e1428d14fcb8297d990ac5d546554c0fd1e311b58e47618bcedc7d2d83a3ec"
+ "index_sha256": "5b4a7dd67d8cea4df0cfccafd4b2b7627376c552f801312020b369913ed4be9b"
 }

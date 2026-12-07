@@ -95,7 +95,7 @@
     W.warmer = si.warmerOn ? Math.min(si.warmerMaxW, Math.max(0, si.warmerMaxW * (si.warmerSetC - s.Tp) / si.p.warmerBandK)) : 0;
     W.exch = si.mdot * si.c * (s.Tc - s.Tp);                           // into the patient
     W.room = si.UA.total * (s.Tc - si.roomC);
-    W.gas = si.GF > 0 ? si.GF * (si.gasRho * si.gasCp * (s.Tc - si.gasInC) + satVapourDensity(s.Tc) * si.L) : 0;
+    W.gas = gasHeatLossW(s.Tc, si);
     W.he = si.heOn ? si.eps * si.mdot * si.c * (si.bathC - s.Tc) : 0;
     return {
       dTp: (W.met - W.env + W.warmer + W.exch) / si.Cp,
@@ -113,19 +113,16 @@
              Tc: s.Tc + dt / 6 * (k1.dTc + 2 * k2.dTc + 2 * k3.dTc + k4.dTc) };
   }
 
-  // opts: {hours, dt, events:[{t, set:{key:value}}], s0:{Tp,Tc}}
+  // opts: {hours, dt, s0:{Tp,Tc}}. Without s0 the patient starts at 37 C and
+  // the circuit at the prime temperature.
   function thermalRun(p, opts) {
-    var hours = opts.hours || 2, dt = opts.dt || 1;
-    var q = Object.assign({}, p), si = read(q).si;
+    var hours = opts.hours === undefined ? 2 : opts.hours, dt = opts.dt || 1, si = read(p).si;
     var s = opts.s0 ? { Tp: opts.s0.Tp, Tc: opts.s0.Tc } : { Tp: 37, Tc: si.primeC };
-    var events = (opts.events || []).slice().sort(function (a, b) { return a.t - b.t; }), ev = 0;
     var n = Math.round(hours * 3600 / dt);
     var out = { t: [0], Tp: [s.Tp], Tc: [s.Tc], W: [thermalRates(s, si).W] };
     for (var i = 1; i <= n; i++) {
-      var t = i * dt;
-      while (ev < events.length && events[ev].t <= t - dt) { Object.assign(q, events[ev].set); si = read(q).si; ev++; }
       s = thermalStep(s, si, dt);
-      out.t.push(t); out.Tp.push(s.Tp); out.Tc.push(s.Tc); out.W.push(thermalRates(s, si).W);
+      out.t.push(i * dt); out.Tp.push(s.Tp); out.Tc.push(s.Tc); out.W.push(thermalRates(s, si).W);
     }
     return out;
   }
@@ -169,10 +166,8 @@
 
   // Mojoli et al. 2015, experiment A: circuit only, held at Tset by the heat
   // exchanger. At steady state the exchanger supplies the room and gas losses.
-  function mojoliSweep(p, opts) {
-    var q = Object.assign({}, p);
-    if (!(opts && opts.fitted)) q.adultUAFitFactor = 1;
-    var rd = read(q), si = rd.si, UA = circuitUA(si.p, true).total, rows = [];
+  function mojoliSweep(p) {
+    var si = read(p).si, UA = circuitUA(si.p, true).total, rows = [];
     [1, 3, 5].forEach(function (BF) {
       [0, 5, 10].forEach(function (GF) {
         [36, 37, 38, 39].forEach(function (Tset) {
@@ -184,7 +179,6 @@
     });
     return rows;
   }
-
 
   // ---- oxygen transport and recirculation ---------------------------------
   function o2Content(sat, po2MmHg, hbGPerDl) { return 1.34 * hbGPerDl * sat + 0.003 * po2MmHg; }   // mL/dL
@@ -227,7 +221,7 @@
     var Ca = arterial(Cv);
     var dVen = 0.003 * PO2_VEN, dOut = 0.003 * q.outletPo2MmHg;
     var dIn = R * dOut + (1 - R) * dVen, dPa = a * dOut + (1 - a) * dVen, dA = (1 - f) * dPa + f * 0.003 * PO2_ART;
-    var sat = function (C, d) { return Math.min(1, Math.max(0, (C - d) / (1.34 * hb))); };
+    var sat = function (C, d) { return hb > 0 ? Math.min(1, Math.max(0, (C - d) / (1.34 * hb))) : 0; };
     return { Q: Q, CO: CO, hbGPerDl: hb, R: R, Qeff: Qeff, capped: capped, rated: state.rated, deficit: deficit,
       Cv: Cv, Cin: state.Cin, Cout: state.Cout, Cpa: state.Cpa, Ca: Ca,
       Sv: sat(Cv, dVen), Spre: sat(state.Cin, dIn), Spost: sat(state.Cout, dOut), Sa: sat(Ca, dA),
@@ -244,7 +238,6 @@
     return ((1 - f) * a * Cout + f * Csat - k) / (1 - (1 - f) * (1 - a));
   }
 
-
   // ---- prime, haemodilution and circuit pressures ---------------------------
   function mixHct(hctPatient, VbloodMl, hctPrime, VprimeMl) {
     return (hctPatient * VbloodMl + hctPrime * VprimeMl) / (VbloodMl + VprimeMl);
@@ -258,8 +251,9 @@
       hctAfter: { crystalloid: mixHct(q.hctPatient, Vblood, 0, Vprime), blood: mixHct(q.hctPatient, Vblood, 0.35, Vprime) } };
   }
 
-  // ELSO II.J: flow through 1 m at 100 mmHg; resistance scales with 1/ID^4
-  // between the tabulated sizes (laminar scaling, interpolated in log space).
+  // ELSO II.J: flow through 1 m of tubing at 100 mmHg. Between the tabulated
+  // sizes the resistance is interpolated log-log; outside the table it follows
+  // the laminar 1/ID^4 scaling from the nearest size.
   var ELSO_TUBING = [[0.1875, 1.2], [0.25, 2.5], [0.375, 5], [0.5, 10]];
   function tubingResistance(idInch) {                       // mmHg per (L/min) per m
     var t = ELSO_TUBING, i;
@@ -355,7 +349,7 @@
     return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
   }
   function uncertainty(p, n, seed) {
-    n = n || 400; var rnd = mulberry32(seed || 1);
+    n = n || 400; seed = seed === undefined ? 1 : seed; var rnd = mulberry32(seed);
     var keys = Object.keys(P).filter(function (k) { return P[k].uq; });
     var inputs = keys.map(function (k) { return { key: k, min: P[k].min, max: P[k].max }; });
     var strata = keys.map(function () {
@@ -378,7 +372,7 @@
       var v = out[k].slice().sort(function (a, b) { return a - b; });
       res[k] = { p5: percentile(v, 0.05), p50: percentile(v, 0.5), p95: percentile(v, 0.95), min: v[0], max: v[v.length - 1] };
     });
-    return { n: n, seed: seed || 1, inputs: inputs, outputs: res };
+    return { n: n, seed: seed, inputs: inputs, outputs: res };
   }
 
   // The checks the Node tests make, as rows the page can display.
@@ -422,7 +416,7 @@
       var v = mj.filter(function (r) { return r.GF === GF && r.Tset === Ts; }).map(function (r) { return r.heW; });
       spread = Math.max(spread, (Math.max.apply(null, v) - Math.min.apply(null, v)) / (v.reduce(function (a, b) { return a + b; }) / v.length));
     }); });
-    row('mojoli_bf', 'Mojoli sweep: heat loss independent of blood flow', spread, 0, 0.01, 'relative spread over BF');
+    row('mojoli_bf', 'Mojoli sweep: heat loss independent of blood flow (true by construction: the well-mixed circuit has no blood-flow term)', spread, 0, 0.01, 'relative spread over BF');
     var at = function (GF, Ts) { return mj.filter(function (r) { return r.BF === 3 && r.GF === GF && r.Tset === Ts; })[0].heW; };
     row('mojoli_gf', 'Mojoli sweep: heat loss rises with gas flow', (at(10, 37) > at(5, 37) && at(5, 37) > at(0, 37)) ? 1 : 0, 1, 0, '1 = monotone');
     var pf = Object.assign({}, p, { recircFraction: 0.3 }), of = oxygen(pf);

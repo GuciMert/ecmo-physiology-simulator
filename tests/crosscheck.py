@@ -99,7 +99,7 @@ def main():
             d['Sa'] = d['Sv'] = 1.0
         rows.append(dict(name=c['name'], **d))
         for k in worst: worst[k] = max(worst[k], d[k])
-    limits = dict(TpK=0.01, TcK=0.01, Sa=1e-6, Sv=1e-6, Cv=1e-6, hct=1e-12, VprimeMl=1e-9)
+    limits = dict(TpK=1e-4, TcK=1e-4, Sa=1e-6, Sv=1e-6, Cv=1e-6, hct=1e-12, VprimeMl=1e-9)
     ok = all(worst[k] <= limits[k] for k in limits)
     out = dict(cases=len(cases), rows=rows, maxAbsDiff=worst, limits=limits, **{"pass": ok})
     idx = os.path.join(HERE, '..', 'index.html')

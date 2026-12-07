@@ -276,10 +276,149 @@
     return { QLPerMin: qmax, reachable: false, limit: 'none' };
   }
 
+
+  // ---- scenarios, headline, uncertainty, self-tests, golden -----------------
+  var SCENARIOS = [
+    { id: 'heOff', name: 'Heat exchanger off', hours: 2,
+      sentence: 'The water bath is switched off while the pump, sweep gas and warmer keep running.',
+      set: { heOn: 0 } },
+    { id: 'batteryBathOff', name: 'Power failure on battery', hours: 1,
+      sentence: 'Mains power is lost; the pump runs on battery, the water bath and the radiant warmer are off, as ELSO advises for battery operation.',
+      set: { heOn: 0, warmerOn: 0 } },
+    { id: 'coldPrime', name: 'Connection with an unwarmed prime', hours: 1,
+      sentence: 'The circuit is connected with its prime at room temperature instead of being warmed by the water bath first.',
+      set: { primeC: 22 } },
+    { id: 'crystalloidVsBlood', name: 'Crystalloid prime', hours: 2,
+      sentence: 'The circuit is primed with crystalloid only; no red cells are added.',
+      set: { primeHct: 0 } },
+    { id: 'malposition', name: 'Malpositioned cannula', hours: 2,
+      sentence: 'The double-lumen cannula has rotated or moved; recirculation rises to the CFD malposition value.',
+      set: { recircFraction: 0.42 } },
+    { id: 'lowPrime', name: 'Low-prime circuit', hours: 2,
+      sentence: 'Shorter 3/16 inch tubing, the neonatal oxygenator and a small pump head bring the prime down to about a third of the blood volume.',
+      set: { tubingIdInch: 0.1875, tubingLengthM: 2.5, oxygenatorPrimeMl: 38, pumpHeadPrimeMl: 20, otherPrimeMl: 10 } }
+  ];
+  function applyScenario(p, sc) { return Object.assign({}, p, sc.set); }
+
+  function headline(p) {
+    var off = Object.assign({}, p, { heOn: 0 });
+    var r = thermalRun(off, { hours: 1, dt: 5 });
+    var pr = prime(p), o = oxygen(p), st = thermalSteady(p);
+    return { coolRateKPerH: r.Tp[0] - r.Tp[r.Tp.length - 1], Sa: o.Sa, hctCrystalloid: pr.hctAfter.crystalloid,
+      hctBlood: pr.hctAfter.blood, TpSteady: st.Tp, TcSteady: st.Tc, heW: st.W.he, primeRatio: pr.ratio };
+  }
+
+  // Latin hypercube over the registry keys tagged uq, seeded (mulberry32).
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function percentile(sorted, f) {
+    var i = f * (sorted.length - 1), lo = Math.floor(i), hi = Math.ceil(i);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+  }
+  function uncertainty(p, n, seed) {
+    n = n || 400; var rnd = mulberry32(seed || 1);
+    var keys = Object.keys(P).filter(function (k) { return P[k].uq; });
+    var inputs = keys.map(function (k) { return { key: k, min: P[k].min, max: P[k].max }; });
+    var strata = keys.map(function () {
+      var idx = []; for (var i = 0; i < n; i++) idx.push(i);
+      for (var j = n - 1; j > 0; j--) { var r = Math.floor(rnd() * (j + 1)); var t = idx[j]; idx[j] = idx[r]; idx[r] = t; }
+      return idx;
+    });
+    var out = { coolRateKPerH: [], Sa: [], hctCrystalloid: [], TpSteady: [] };
+    for (var i = 0; i < n; i++) {
+      var q = Object.assign({}, p);
+      keys.forEach(function (k, j) { q[k] = P[k].min + (P[k].max - P[k].min) * (strata[j][i] + rnd()) / n; });
+      var h = headline(q);
+      out.coolRateKPerH.push(h.coolRateKPerH); out.Sa.push(h.Sa); out.hctCrystalloid.push(h.hctCrystalloid); out.TpSteady.push(h.TpSteady);
+    }
+    var res = {};
+    Object.keys(out).forEach(function (k) {
+      var v = out[k].slice().sort(function (a, b) { return a - b; });
+      res[k] = { p5: percentile(v, 0.05), p50: percentile(v, 0.5), p95: percentile(v, 0.95), min: v[0], max: v[v.length - 1] };
+    });
+    return { n: n, seed: seed || 1, inputs: inputs, outputs: res };
+  }
+
+  // The checks the Node tests make, as rows the page can display.
+  function selfTests() {
+    var rows = [];
+    function row(id, name, got, expected, tol, note) {
+      var diff = Math.abs(got - expected);
+      rows.push({ id: id, name: name, got: got, expected: expected, diff: diff, tol: tol, pass: diff <= tol, note: note });
+    }
+    var p = defaults();
+    row('vapour_37', 'Saturated water vapour density at 37 °C', satVapourDensity(37) * 1000, 43.9, 0.9, 'g/m³; Magnus formula against the steam-table value');
+    row('gas_off', 'No sweep gas, no gas heat loss', gasHeatLossW(37, Object.assign({}, p, { gasToBloodRatio: 0 })), 0, 0, 'W');
+    var q = Object.assign({}, p, { pumpFlowMlPerKgMin: 0, warmerOn: 0, gasToBloodRatio: 0, heOn: 0 });
+    var si = read(q).si, Tinf = si.roomC + si.metabolicW / si.patientUA;
+    var exact = Tinf + (37 - Tinf) * Math.exp(-si.patientUA * 3600 / si.Cp);
+    var r1 = thermalRun(q, { hours: 1, dt: 1 });
+    row('single_node', 'Patient alone, 1 h: RK4 against the exponential solution', r1.Tp[r1.Tp.length - 1], exact, 1e-6 * exact, '°C');
+    var st = thermalSteady(p), rs = thermalRates({ Tp: st.Tp, Tc: st.Tc }, p);
+    row('steady_residual', 'Two-node steady state: residual of both rates', Math.abs(rs.dTp) + Math.abs(rs.dTc), 0, 1e-9, 'K/s, Newton');
+    var r12 = thermalRun(p, { hours: 12, dt: 2 });
+    row('run_vs_steady', 'Transient after 12 h reaches the steady state', r12.Tp[r12.Tp.length - 1], st.Tp, 1e-4, '°C patient');
+    var qo = Object.assign({}, p, { heOn: 0 }), so = read(qo).si, r2 = thermalRun(qo, { hours: 2, dt: 1 }), integ = 0;
+    var net = function (w) { return w.met - w.env + w.warmer - w.room - w.gas + w.he; };
+    for (var i = 1; i < r2.t.length; i++) integ += 0.5 * (net(r2.W[i - 1]) + net(r2.W[i])) * (r2.t[i] - r2.t[i - 1]);
+    var stored = so.Cp * (r2.Tp[r2.Tp.length - 1] - r2.Tp[0]) + so.Cc * (r2.Tc[r2.Tc.length - 1] - r2.Tc[0]);
+    row('energy', 'Energy conservation over 2 h', stored, integ, 1e-3 * Math.abs(integ), 'J stored against integrated net power');
+    var qs = Object.assign({}, q, { bodyCpJPerKgK: 2440, patientUA_WPerK: 2.0 }), ss = read(qs).si, Ti2 = ss.roomC + ss.metabolicW / ss.patientUA;
+    var ex = function (t) { return Ti2 + (37 - Ti2) * Math.exp(-ss.patientUA * t / ss.Cp); };
+    var e48 = Math.abs(thermalRun(qs, { hours: 2, dt: 48 }).Tp.slice(-1)[0] - ex(7200)), e24 = Math.abs(thermalRun(qs, { hours: 2, dt: 24 }).Tp.slice(-1)[0] - ex(7200));
+    row('rk4_order', 'Observed order of the time integration', Math.log2(e48 / e24), 4, 0.5, 'error ratio for dt 48 s and 24 s');
+    row('pump_stopped', 'Pump stopped: no patient–circuit exchange', thermalRates({ Tp: 37, Tc: 37 }, Object.assign({}, p, { pumpFlowMlPerKgMin: 0 })).W.exch, 0, 0, 'W');
+    row('bath_clamped', 'Water bath setting of 45 °C is clamped to the registry maximum', read(Object.assign({}, p, { bathC: 45 })).si.bathC, 40, 0, '°C');
+    var mj = mojoliSweep(p), spread = 0;
+    [0, 5, 10].forEach(function (GF) { [36, 37, 38, 39].forEach(function (Ts) {
+      var v = mj.filter(function (r) { return r.GF === GF && r.Tset === Ts; }).map(function (r) { return r.heW; });
+      spread = Math.max(spread, (Math.max.apply(null, v) - Math.min.apply(null, v)) / (v.reduce(function (a, b) { return a + b; }) / v.length));
+    }); });
+    row('mojoli_bf', 'Mojoli sweep: heat loss independent of blood flow', spread, 0, 0.01, 'relative spread over BF');
+    var at = function (GF, Ts) { return mj.filter(function (r) { return r.BF === 3 && r.GF === GF && r.Tset === Ts; })[0].heW; };
+    row('mojoli_gf', 'Mojoli sweep: heat loss rises with gas flow', (at(10, 37) > at(5, 37) && at(5, 37) > at(0, 37)) ? 1 : 0, 1, 0, '1 = monotone');
+    var pf = Object.assign({}, p, { recircFraction: 0.3 }), of = oxygen(pf);
+    row('fick', 'Recirculation identity R = (Spre − Sv)/(Spost − Sv)', (of.Spre - of.Sv) / (of.Spost - of.Sv), of.R, 1e-9, 'fraction');
+    row('closed_form', 'Fick balance: bisection against the closed form', oxygen(p).Cv, oxygenClosedForm(p), 1e-9, 'mL/dL venous content');
+    var oc = oxygen(p), CO = read(p).si.CO * 6e4;
+    row('ra_mix', 'Right-atrial mixing is flow-weighted', oc.Cpa, (oc.Qeff * oc.Cout + (CO - oc.Qeff) * oc.Cv) / CO, 1e-12, 'mL/dL');
+    var qc = Object.assign({}, p, { recircFraction: 0, cardiacOutputMlPerKgMin: 150, pumpFlowMlPerKgMin: 200 });
+    row('qeff_cap', 'Effective flow cannot exceed cardiac output', oxygen(qc).Qeff, read(qc).si.CO * 6e4, 1e-12, 'L/min');
+    row('o2_lung', 'With a normal lung the arterial saturation is 0.98', oxygen(Object.assign({}, p, { lungFraction: 1 })).Sa, 0.98, 1e-9, 'fraction');
+    var pr = prime(Object.assign({}, p, { primeHct: 0.35 }));
+    row('rbc_mass', 'Red-cell mass is conserved at connection', pr.hct * (pr.VbloodMl + pr.VprimeMl), p.hctPatient * pr.VbloodMl + 0.35 * pr.VprimeMl, 1e-12, 'mL red cells');
+    row('elso_quarter', 'ELSO tubing table: 1 m of ¼″ passes 2.5 L/min at 100 mmHg', 100 / tubingResistance(0.25), 2.5, 1e-9, 'L/min');
+    row('elso_3_16', 'ELSO tubing table: 1 m of 3/16″ passes 1.2 L/min at 100 mmHg', 100 / tubingResistance(0.1875), 1.2, 1e-9, 'L/min');
+    row('suction', 'Drainage pressure flagged beyond −300 mmHg', circuitPressures(p, 3.5 * p.cannulaFlowAt100MmHgLPerMin).overSuction ? 1 : 0, 1, 0, '1 = flagged');
+    return rows;
+  }
+
+  function golden() {
+    var p = defaults(), g = {};
+    var h = headline(p); Object.keys(h).forEach(function (k) { g['headline.' + k] = h[k]; });
+    var o = oxygen(p); ['R', 'Qeff', 'Sa', 'Sv', 'Spre', 'Ca', 'Cv', 'DO2MlPerMin', 'transferMlPerMin'].forEach(function (k) { g['oxygen.' + k] = o[k]; });
+    var pr = prime(p); g['prime.VprimeMl'] = pr.VprimeMl; g['prime.hct'] = pr.hct; g['prime.hctCrystalloid'] = pr.hctAfter.crystalloid;
+    var st = thermalSteady(p); g['steady.Tp'] = st.Tp; g['steady.Tc'] = st.Tc; g['steady.heW'] = st.W.he; g['steady.roomW'] = st.W.room; g['steady.gasW'] = st.W.gas;
+    SCENARIOS.forEach(function (sc) {
+      var q = applyScenario(p, sc), r = thermalRun(q, { hours: sc.hours, dt: 5 });
+      g['scenario.' + sc.id + '.TpEnd'] = r.Tp[r.Tp.length - 1]; g['scenario.' + sc.id + '.TcEnd'] = r.Tc[r.Tc.length - 1];
+      g['scenario.' + sc.id + '.Sa'] = oxygen(q).Sa; g['scenario.' + sc.id + '.hct'] = prime(q).hct;
+    });
+    var m = mojoliSweep(p); g['mojoli.mean'] = m.reduce(function (a, r) { return a + r.heW; }, 0) / m.length;
+    return g;
+  }
+
   var M = { PARAMS: P, defaults: defaults, read: read, primeMl: primeMl, circuitUA: circuitUA,
     satVapourDensity: satVapourDensity, gasHeatLossW: gasHeatLossW, thermalRates: thermalRates,
     thermalStep: thermalStep, thermalRun: thermalRun, thermalSteady: thermalSteady, mojoliSweep: mojoliSweep,
     o2Content: o2Content, oxygen: oxygen, oxygenClosedForm: oxygenClosedForm,
-    mixHct: mixHct, prime: prime, tubingResistance: tubingResistance, circuitPressures: circuitPressures, flowForTarget: flowForTarget };
+    mixHct: mixHct, prime: prime, tubingResistance: tubingResistance, circuitPressures: circuitPressures, flowForTarget: flowForTarget,
+    SCENARIOS: SCENARIOS, applyScenario: applyScenario, headline: headline, uncertainty: uncertainty, selfTests: selfTests, golden: golden };
   if (typeof module !== 'undefined' && module.exports) module.exports = M; else root.ECMO = M;
 })(typeof window !== 'undefined' ? window : this);

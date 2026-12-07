@@ -118,7 +118,7 @@
     var lead = (st.Tp >= 36.5 ? 'The neonate holds ' + fmt(st.Tp, 1) + ' °C' : 'The neonate settles at ' + fmt(st.Tp, 1) + ' °C') +
       (q.heOn >= 0.5 ? ' with the water bath at ' + fmt(q.bathC, 1) + ' °C' : ' with the heat exchanger off') +
       (st.W.exch < -0.5 ? '; the circuit takes ' + fmt(-st.W.exch, 1) + ' W from the patient' : st.W.exch > 0.5 ? '; the circuit gives the patient ' + fmt(st.W.exch, 1) + ' W' : '') +
-      (q.warmerOn >= 0.5 && st.W.warmer > 0.5 ? ' and the warmer supplies ' + fmt(st.W.warmer, 1) + ' W' : '') + '. ' +
+      (q.warmerOn >= 0.5 && st.W.warmer > 0.5 ? ' and the warmer supplies ' + fmt(st.W.warmer, 1) + ' W' + (st.W.warmer >= q.warmerMaxW - 1e-6 ? ', its full power' : '') : '') + '. ' +
       'Arterial saturation is ' + pct(o.Sa, 0) + ' % at ' + pct(o.R, 0) + ' % recirculation' + (o.Sa >= target ? ', above' : ', below') + ' the ' + pct(target, 0) + ' % target' +
       (o.deficit ? '; oxygen delivery cannot meet consumption' : '') + '. The prime is ' + fmt(pr.ratio, 2) + ' times the blood volume.';
     setText('leadSentence', lead);
@@ -140,7 +140,7 @@
     setText('tBSA', fmt(0.2, 2)); setText('tArea', fmt(areaC, 3)); setText('tRatioA', fmt(areaC / 0.2, 2));
     // heat
     setText('sHeatLoss', fmt(st.W.room + st.W.gas, 1)); setText('sHeatHe', fmt(st.W.he, 1)); setText('sHeatTp', fmt(st.Tp, 1));
-    flag('sHeatFlag', st.Tp < 36 ? 'bad' : st.Tp < 36.5 ? 'warn' : 'ok', st.Tp < 36 ? 'below 36 °C' : st.Tp < 36.5 ? 'below 36.5 °C' : 'holds');
+    flag('sHeatFlag', st.Tp < 36 ? 'bad' : st.Tp < 36.5 || st.W.warmer >= q.warmerMaxW - 1e-6 ? 'warn' : 'ok', st.Tp < 36 ? 'below 36 °C' : st.Tp < 36.5 ? 'below 36.5 °C' : st.W.warmer >= q.warmerMaxW - 1e-6 ? 'warmer at full power' : 'holds');
     setText('wMet', fmt(st.W.met, 1)); setText('wEnv', fmt(st.W.env, 1)); setText('wWarm', fmt(st.W.warmer, 1)); setText('wRoom', fmt(st.W.room, 1));
     setText('wGas', fmt(st.W.gas, 2)); setText('wHe', fmt(st.W.he, 1)); setText('wExch', (st.W.exch >= 0 ? '+' : '−') + fmt(Math.abs(st.W.exch), 1));
     setText('aBath', fmt(out.bathNeeded, 1)); setText('aBathLimit', out.bathNeeded > 40 ? 'the needed setting exceeds it' : 'the needed setting is within it');

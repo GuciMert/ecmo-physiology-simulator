@@ -431,7 +431,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     <p>Patient node (mass × body specific heat) and circuit node (prime volume × blood density × blood specific heat), coupled by the pump flow:</p>
     <p class="eq">C<sub>p</sub> dT<sub>p</sub>/dt = M − UA<sub>p</sub>(T<sub>p</sub> − T<sub>room</sub>) + W<sub>warmer</sub> + ṁc(T<sub>c</sub> − T<sub>p</sub>)</p>
     <p class="eq">C<sub>c</sub> dT<sub>c</sub>/dt = ṁc(T<sub>p</sub> − T<sub>c</sub>) − UA<sub>c</sub>(T<sub>c</sub> − T<sub>room</sub>) − G[ρ<sub>g</sub>c<sub>g</sub>(T<sub>c</sub> − T<sub>gas</sub>) + ρ<sub>sat</sub>(T<sub>c</sub>)L] + εṁc(T<sub>bath</sub> − T<sub>c</sub>)</p>
-    <p>UA<sub>c</sub> is built from the tubing's outer surface and PVC wall in series with an outer film coefficient, plus the housings' outer surfaces. The sweep gas enters dry at room temperature and leaves saturated at circuit temperature (Magnus formula for the vapour density). The warmer is a proportional controller capped at its maximum power. Integration is fourth-order Runge–Kutta with a fixed step; the steady state is found by Newton's method.</p>
+    <p>UA<sub>c</sub> is built from the tubing's outer surface and PVC wall in series with an outer film coefficient, plus the housings' outer surfaces. The sweep gas enters dry at room temperature and leaves saturated at circuit temperature (Magnus formula for the vapour density). The warmer is a proportional controller with a band of a few tenths of a kelvin, capped at its maximum power. Integration is fourth-order Runge–Kutta with a fixed step; the steady state is found by Newton's method.</p>
     <h3>Recirculation and oxygen</h3>
     <p>Recirculation fraction R is a preset scaled in proportion to flow about the CFD reference flow. Effective flow Q(1 − R) is capped at the cardiac output. Oxygenator inlet content mixes recirculated outlet blood with venous blood; the outlet is fully saturated at the set PO₂ unless the ELSO rated-flow transfer cap binds. Pulmonary artery content is the flow-weighted mix of returned and venous blood; the native lung saturates a fraction of it; the patient extracts VO₂/CO per pass. The venous content is the root of this balance (bisection; closed form in the linear case).</p>
     <h3>Prime</h3>
@@ -1248,7 +1248,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     var lead = (st.Tp >= 36.5 ? 'The neonate holds ' + fmt(st.Tp, 1) + ' °C' : 'The neonate settles at ' + fmt(st.Tp, 1) + ' °C') +
       (q.heOn >= 0.5 ? ' with the water bath at ' + fmt(q.bathC, 1) + ' °C' : ' with the heat exchanger off') +
       (st.W.exch < -0.5 ? '; the circuit takes ' + fmt(-st.W.exch, 1) + ' W from the patient' : st.W.exch > 0.5 ? '; the circuit gives the patient ' + fmt(st.W.exch, 1) + ' W' : '') +
-      (q.warmerOn >= 0.5 && st.W.warmer > 0.5 ? ' and the warmer supplies ' + fmt(st.W.warmer, 1) + ' W' : '') + '. ' +
+      (q.warmerOn >= 0.5 && st.W.warmer > 0.5 ? ' and the warmer supplies ' + fmt(st.W.warmer, 1) + ' W' + (st.W.warmer >= q.warmerMaxW - 1e-6 ? ', its full power' : '') : '') + '. ' +
       'Arterial saturation is ' + pct(o.Sa, 0) + ' % at ' + pct(o.R, 0) + ' % recirculation' + (o.Sa >= target ? ', above' : ', below') + ' the ' + pct(target, 0) + ' % target' +
       (o.deficit ? '; oxygen delivery cannot meet consumption' : '') + '. The prime is ' + fmt(pr.ratio, 2) + ' times the blood volume.';
     setText('leadSentence', lead);
@@ -1270,7 +1270,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     setText('tBSA', fmt(0.2, 2)); setText('tArea', fmt(areaC, 3)); setText('tRatioA', fmt(areaC / 0.2, 2));
     // heat
     setText('sHeatLoss', fmt(st.W.room + st.W.gas, 1)); setText('sHeatHe', fmt(st.W.he, 1)); setText('sHeatTp', fmt(st.Tp, 1));
-    flag('sHeatFlag', st.Tp < 36 ? 'bad' : st.Tp < 36.5 ? 'warn' : 'ok', st.Tp < 36 ? 'below 36 °C' : st.Tp < 36.5 ? 'below 36.5 °C' : 'holds');
+    flag('sHeatFlag', st.Tp < 36 ? 'bad' : st.Tp < 36.5 || st.W.warmer >= q.warmerMaxW - 1e-6 ? 'warn' : 'ok', st.Tp < 36 ? 'below 36 °C' : st.Tp < 36.5 ? 'below 36.5 °C' : st.W.warmer >= q.warmerMaxW - 1e-6 ? 'warmer at full power' : 'holds');
     setText('wMet', fmt(st.W.met, 1)); setText('wEnv', fmt(st.W.env, 1)); setText('wWarm', fmt(st.W.warmer, 1)); setText('wRoom', fmt(st.W.room, 1));
     setText('wGas', fmt(st.W.gas, 2)); setText('wHe', fmt(st.W.he, 1)); setText('wExch', (st.W.exch >= 0 ? '+' : '−') + fmt(Math.abs(st.W.exch), 1));
     setText('aBath', fmt(out.bathNeeded, 1)); setText('aBathLimit', out.bathNeeded > 40 ? 'the needed setting exceeds it' : 'the needed setting is within it');

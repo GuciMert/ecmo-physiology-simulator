@@ -68,17 +68,6 @@
     for (var i = 0; i < 60; i++) { var mid = 0.5 * (lo + hi); si.bathC = mid; if (M.thermalSteady(si).Tp < 37) lo = mid; else hi = mid; }
     return 0.5 * (lo + hi);
   }
-  // Largest flow before the drainage limit or the cannula's measured range binds.
-  function maxFlow(p) {
-    var Q = 0, step = 0.01, why = 'cannula';
-    for (var i = 0; i < 1000; i++) {
-      var c = M.circuitPressures(p, Q + step);
-      if (c.overCannulaRange) { why = 'cannula'; break; }
-      if (c.overSuction) { why = 'drainage'; break; }
-      Q += step;
-    }
-    return { Q: Q, why: why };
-  }
   function withFlow(p, QL) { var q0 = M.read(p).si.p; return Object.assign({}, p, { pumpFlowMlPerKgMin: QL * 1000 / q0.massKg }); }
   function steadyTp(p, set) { return M.thermalSteady(Object.assign({}, p, set)).Tp; }
 
@@ -99,7 +88,7 @@
     var stGas = M.thermalSteady(Object.assign({}, p, { gasToBloodRatio: q.gasToBloodRatio / 2 }));
     out.tpGas = stGas.Tp; out.gasGainW = st.W.gas - stGas.W.gas;
     out.coolBoth = M.headline(Object.assign({}, p, { warmerOn: 0 })).coolRateKPerH;
-    var mf = maxFlow(p); out.qMax = mf.Q; out.qMaxWhy = mf.why; out.saAtQmax = M.oxygen(withFlow(p, out.qMax)).Sa;
+    var mf = M.maxFlow(p); out.qMax = mf.QLPerMin; out.qMaxWhy = mf.limit; out.saAtQmax = M.oxygen(withFlow(p, out.qMax)).Sa;
     out.saRepo = M.oxygen(Object.assign({}, p, { recircFraction: 0.15 })).Sa;
     out.saHct = M.oxygen(p, { hbGPerDl: q.hctPatient * q.mchcGPerDl }).Sa;
     var pc = Object.assign({}, p, { primeHct: 0 }), pb = Object.assign({}, p, { primeHct: 0.35 });
@@ -160,8 +149,8 @@
     setText('oR', pct(o.R)); setText('oSpre', pct(o.Spre)); setText('oTransfer', fmt(o.transferMlPerMin, 1)); setText('oDO2', fmt(o.DO2MlPerMin, 1)); setText('oVO2', fmt(o.VO2MlPerMin, 1));
     var need = out.need;
     setText('oNeed', need.reachable ? fmt(need.QLPerMin * 1000, 0) + ' mL/min (' + fmt(need.QLPerMin * 1000 / q.massKg, 0) + ' mL/kg/min), reachable' :
-      'not reachable: limited by ' + ({ cannula: 'the cannula flow range', drainage: 'drainage pressure', return: 'return pressure', rated: 'the oxygenator rated flow', cardiacOutput: 'the cardiac output', none: 'the flow range searched' })[need.limit] + ' at ' + fmt(need.QLPerMin * 1000, 0) + ' mL/min');
-    setText('aFlowSat', pct(out.saAtQmax)); setText('aFlowQ', fmt(out.qMax * 1000, 0)); setText('aFlowWhy', out.qMaxWhy === 'cannula' ? 'the top of the measured 13 Fr flow range' : 'the −300 mmHg drainage limit'); setText('aRepoSat', pct(out.saRepo)); setText('aHctSat', pct(out.saHct));
+      'not reachable: limited by ' + ({ range: 'the search range', cannula: 'the cannula flow range', drainage: 'drainage pressure', return: 'return pressure', rated: 'the oxygenator rated flow', cardiacOutput: 'the cardiac output', none: 'the flow range searched' })[need.limit] + ' at ' + fmt(need.QLPerMin * 1000, 0) + ' mL/min');
+    setText('aFlowSat', pct(out.saAtQmax)); setText('aFlowQ', fmt(out.qMax * 1000, 0)); setText('aFlowWhy', ({ cannula: 'the top of the measured 13 Fr flow range', drainage: 'the −300 mmHg drainage limit', 'return': 'the 400 mmHg return limit', range: 'the search range of ' + P.pumpFlowMlPerKgMin.max + ' mL/kg/min' })[out.qMaxWhy]); setText('aRepoSat', pct(out.saRepo)); setText('aHctSat', pct(out.saHct));
     // prime
     setText('sPrVol', fmt(pr.VprimeMl, 0)); setText('sPrBlood', fmt(pr.VbloodMl, 0)); setText('sPrHct', pct(pr.hct));
     flag('sPrFlag', pr.hct < 0.30 ? 'bad' : pr.ratio > 1 ? 'warn' : 'ok', pr.hct < 0.30 ? 'haematocrit below 30 %' : pr.ratio > 1 ? 'prime exceeds blood volume' : 'within ELSO range');
@@ -270,7 +259,7 @@
     });
     drawChart($('chartSat'), { x: { min: 40, max: P.pumpFlowMlPerKgMin.max, label: 'pump flow (mL/kg/min)' }, y: { min: 0, max: 100, label: 'arterial saturation (%)' }, series: series,
       hlines: [{ y: 100 * q.satTarget, label: 'ELSO target ' + pct(q.satTarget, 0) + ' %' }],
-      vlines: [{ x: state.out.qMax * 1000 / q.massKg, label: state.out.qMaxWhy === 'cannula' ? 'cannula flow range' : 'drainage −300 mmHg' }],
+      vlines: [{ x: state.out.qMax * 1000 / q.massKg, label: ({ cannula: 'cannula flow range', drainage: 'drainage −300 mmHg', 'return': 'return 400 mmHg', range: 'search range' })[state.out.qMaxWhy] }],
       markers: [{ x: q.pumpFlowMlPerKgMin, y: 100 * state.out.o.Sa, label: 'now' }] });
   }
   function drawHctChart() {

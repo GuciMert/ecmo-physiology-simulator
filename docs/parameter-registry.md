@@ -21,7 +21,7 @@ Status: *measured* = taken from a measurement or a device specification; *guidel
 | `roomC` | 22 | C | 16 – 30 | estimate | Typical intensive care room temperature — *Not reported in Mojoli et al. 2015; 22 C assumed for both circuits.* |
 | `gasInC` | 22 | C | 16 – 30 | estimate | Wall oxygen is dry and at room temperature — *Sweep gas enters dry at room temperature and leaves saturated at blood temperature.* |
 | `gasToBloodRatio` | 1 | L gas / L blood | 0 – 10 | guideline | ELSO General Guidelines for all ECLS Cases v1.4 (2017), II.E: sweep gas flow rate equal to the blood flow rate (1:1) for most applications |
-| `pumpFlowMlPerKgMin` | 120 | mL/kg/min | 0 – 200 | guideline | ELSO General Guidelines for all ECLS Cases v1.4 (2017), II.A.2: VV blood flows of 120 ml/kg/min for neonates; Rasooli 2021 simulated 120 mL/kg/min |
+| `pumpFlowMlPerKgMin` | 120 | mL/kg/min | 0 – 260 | guideline | ELSO General Guidelines for all ECLS Cases v1.4 (2017), II.A.2: VV blood flows of 120 ml/kg/min for neonates; Rasooli 2021 simulated 120 mL/kg/min — *Upper bound set so that the measured 13 Fr cannula range (762 mL/min) is reachable for a 3 kg neonate; it is a search range, not a clinical value.* |
 | `tubingIdInch` | 0.25 | inch | 0.1875 – 0.375 | guideline | ELSO adult and pediatric circuit guideline: patients under 10-15 kg use 1/4 inch tubing; 3/16 inch used in low-prime circuits |
 | `tubingLengthM` | 3.75 | m | 2.5 – 4.5 | measured (UQ) | Neonatal 1/4 inch circuit, total length 375 cm, volume 236 mL (Vermeer et al. 2023, ASAIO J, doi:10.1097/MAT.0000000000001878) |
 | `tubingWallM` | 0.0015875 | m | 0.001 – 0.0024 | measured | Standard 1/4 x 3/8 inch and 3/16 x 5/16 inch PVC tubing: wall 1/16 inch |

@@ -47,8 +47,9 @@
     gasToBloodRatio: { value: 1, min: 0, max: 10, unit: 'L gas / L blood', status: 'guideline',
       source: ELSO + ', II.E: sweep gas flow rate equal to the blood flow rate (1:1) for most applications' },
     // ---- circuit --------------------------------------------------------
-    pumpFlowMlPerKgMin: { value: 120, min: 0, max: 200, unit: 'mL/kg/min', status: 'guideline',
-      source: ELSO + ', II.A.2: VV blood flows of 120 ml/kg/min for neonates; Rasooli 2021 simulated 120 mL/kg/min' },
+    pumpFlowMlPerKgMin: { value: 120, min: 0, max: 260, unit: 'mL/kg/min', status: 'guideline',
+      source: ELSO + ', II.A.2: VV blood flows of 120 ml/kg/min for neonates; Rasooli 2021 simulated 120 mL/kg/min',
+      note: 'Upper bound set so that the measured 13 Fr cannula range (762 mL/min) is reachable for a 3 kg neonate; it is a search range, not a clinical value.' },
     tubingIdInch: { value: 0.25, min: 0.1875, max: 0.375, unit: 'inch', status: 'guideline',
       source: 'ELSO adult and pediatric circuit guideline: patients under 10-15 kg use 1/4 inch tubing; 3/16 inch used in low-prime circuits' },
     tubingLengthM: { value: 3.75, min: 2.5, max: 4.5, unit: 'm', status: 'measured', uq: true,

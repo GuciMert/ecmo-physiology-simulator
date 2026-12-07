@@ -276,21 +276,34 @@
     return { drainMmHg: drain, returnMmHg: ret, tubingDropMmHg: 2 * rt * QLPerMin,
       overSuction: drain < q.suctionLimitMmHg, overOutlet: ret > q.outletLimitMmHg, overCannulaRange: QLPerMin > q.cannulaMaxFlowLPerMin };
   }
+  // Limits on pump flow, checked in this order: the registry search range, the
+  // cannula's measured flow range, drainage suction, return pressure.
+  function flowLimit(q, QLPerMin) {
+    var si = read(q).si, cap = si.p.massKg * P.pumpFlowMlPerKgMin.max / 1000;
+    if (QLPerMin > cap + 1e-9) return 'range';
+    var c = circuitPressures(si, QLPerMin);
+    if (c.overCannulaRange) return 'cannula';
+    if (c.overSuction) return 'drainage';
+    if (c.overOutlet) return 'return';
+    return null;
+  }
+  // Largest pump flow before any limit binds, and the limit that stops it.
+  function maxFlow(p) {
+    var Q = 0, step = 0.01, why = flowLimit(p, step);
+    while (!why) { Q += step; why = flowLimit(p, Q + step); }
+    return { QLPerMin: Q, limit: why };
+  }
   function flowForTarget(p, target) {
-    var base = p.isSI ? p.p : p, q0 = read(base).si.p, qmax = 5 * q0.pumpFlowMlPerKgMin * q0.massKg / 1000;
-    for (var Q = 0; Q <= qmax + 1e-9; Q += 0.01) {
-      var q = Object.assign({}, base, { pumpFlowMlPerKgMin: Q * 1000 / q0.massKg });
-      var o = oxygen(q), c = circuitPressures(q, Q);
-      if (c.overCannulaRange) return { QLPerMin: Q, reachable: false, limit: 'cannula' };
-      if (c.overSuction) return { QLPerMin: Q, reachable: false, limit: 'drainage' };
-      if (c.overOutlet) return { QLPerMin: Q, reachable: false, limit: 'return' };
+    var mass = read(p).si.p.massKg;
+    for (var Q = 0; ; Q += 0.01) {
+      var lim = flowLimit(p, Q);
+      if (lim) return { QLPerMin: Q, reachable: false, limit: lim };
+      var o = oxygen(Object.assign({}, p, { pumpFlowMlPerKgMin: Q * 1000 / mass }));
       if (o.Sa >= target - 1e-9) return { QLPerMin: Q, reachable: true, limit: 'none' };
       if (o.rated) return { QLPerMin: Q, reachable: false, limit: 'rated' };
       if (o.capped) return { QLPerMin: Q, reachable: false, limit: 'cardiacOutput' };
     }
-    return { QLPerMin: qmax, reachable: false, limit: 'none' };
   }
-
 
   // ---- scenarios, headline, uncertainty, self-tests, golden -----------------
   var SCENARIOS = [
@@ -439,7 +452,7 @@
     satVapourDensity: satVapourDensity, gasHeatLossW: gasHeatLossW, thermalRates: thermalRates,
     thermalStep: thermalStep, thermalRun: thermalRun, thermalSteady: thermalSteady, mojoliSweep: mojoliSweep,
     o2Content: o2Content, oxygen: oxygen, oxygenClosedForm: oxygenClosedForm,
-    mixHct: mixHct, prime: prime, tubingResistance: tubingResistance, circuitPressures: circuitPressures, flowForTarget: flowForTarget,
+    mixHct: mixHct, prime: prime, tubingResistance: tubingResistance, circuitPressures: circuitPressures, flowLimit: flowLimit, maxFlow: maxFlow, flowForTarget: flowForTarget,
     SCENARIOS: SCENARIOS, applyScenario: applyScenario, headline: headline, uncertainty: uncertainty, selfTests: selfTests, golden: golden };
   if (typeof module !== 'undefined' && module.exports) module.exports = M; else root.ECMO = M;
 })(typeof window !== 'undefined' ? window : this);

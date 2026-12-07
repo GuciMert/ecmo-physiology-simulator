@@ -58,6 +58,21 @@ T.test('cannula_range', () => {
   T.ok(f.limit === 'cannula', 'unreachable target is limited by the cannula flow range (got ' + f.limit + ' at ' + f.QLPerMin.toFixed(2) + ' L/min)');
 });
 
+T.test('max_flow', () => {
+  const p = M.defaults();
+  const m = M.maxFlow(p);
+  const cap = M.PARAMS.pumpFlowMlPerKgMin.max * p.massKg / 1000;
+  T.ok(m.QLPerMin <= cap + 1e-9, 'largest usable flow ' + m.QLPerMin.toFixed(3) + ' L/min never exceeds the registry cap ' + cap.toFixed(3));
+  T.ok(m.limit === 'cannula', 'at 3 kg the measured cannula range binds first (got ' + m.limit + ')');
+  const q = Object.assign({}, p, { massKg: 1.5, cannulaMaxFlowLPerMin: 1.5, cannulaFlowAt100MmHgLPerMin: 1.2, returnFlowAt100MmHgLPerMin: 1.0 });
+  const m2 = M.maxFlow(q);
+  T.ok(m2.limit === 'range' && Math.abs(m2.QLPerMin - M.PARAMS.pumpFlowMlPerKgMin.max * 1.5 / 1000) < 1e-9, 'a small neonate with a large cannula is stopped by the registry range (got ' + m2.limit + ' at ' + m2.QLPerMin.toFixed(3) + ')');
+  const f = M.flowForTarget(Object.assign({}, q, { recircFraction: 0.6 }), 0.99);
+  T.ok(f.limit === 'range' && f.reachable === false, 'flowForTarget reports the same limit (got ' + f.limit + ')');
+  const f3 = M.flowForTarget(p, 0.80);
+  T.ok(f3.QLPerMin <= cap + 1e-9, 'flowForTarget never returns a flow above the registry cap');
+});
+
 T.test('oxygen_uses_prime', () => {
   const p = M.defaults();
   const o = M.oxygen(p);

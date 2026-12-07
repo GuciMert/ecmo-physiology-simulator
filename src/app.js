@@ -203,7 +203,7 @@
       var e = P[k]; counts[e.status]++;
       var tr = document.createElement('tr');
       tr.innerHTML = '<td><code>' + k + '</code></td><td>' + e.value + '</td><td>' + e.unit + '</td><td>' + e.min + ' – ' + e.max + '</td><td>' + e.status + (e.uq ? ' (UQ)' : '') + '</td><td class="small"></td>';
-      tr.lastChild.textContent = e.source + (e.note ? ' — ' + e.note : ''); tp.appendChild(tr);
+      tr.lastChild.textContent = e.source + (e.note ? '. ' + e.note : ''); tp.appendChild(tr);
     });
     setText('sParN', String(Object.keys(P).length)); setText('sParMeasured', String(counts.measured)); setText('sParGuide', String(counts.guideline)); setText('sParEst', String(counts.estimate));
     setText('lblVersion', VERSION);

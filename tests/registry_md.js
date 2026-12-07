@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 const P = require('../src/params.js');
 const rows = Object.entries(P).map(([k, e]) =>
-  `| \`${k}\` | ${e.value} | ${e.unit} | ${e.min} – ${e.max} | ${e.status}${e.uq ? ' (UQ)' : ''} | ${e.source}${e.note ? ' — *' + e.note + '*' : ''} |`);
+  `| \`${k}\` | ${e.value} | ${e.unit} | ${e.min} – ${e.max} | ${e.status}${e.uq ? ' (UQ)' : ''} | ${e.source}${e.note ? '. *' + e.note + '*' : ''} |`);
 const md = `# Parameter registry
 
 Generated from \`src/params.js\` by \`node tests/registry_md.js\`; do not edit by hand.

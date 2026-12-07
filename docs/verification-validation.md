@@ -37,13 +37,13 @@ Decision consequence: no decision about a patient or a device depends on the mod
 
 ## 6. Adequacy assessment
 
-For the context of use (education and demonstration of modelling practice) the evidence is adequate: the equations are solved correctly, their basis is stated, their uncertainty is reported, and the page says on every screen that it is not a basis for clinical decisions. For any other context of use — device design, protocol design, patient management — the evidence is inadequate, because categories 3, 4 and 5 are absent and the thermal coefficients are estimates. The model would need bench measurement of a neonatal circuit's heat loss and of recirculation against flow before any such use could be considered.
+For the context of use (education and demonstration of modelling practice) the evidence is adequate: the equations are solved correctly, their basis is stated, their uncertainty is reported, and the page says on every screen that it is not a basis for clinical decisions. For any other context of use (device design, protocol design, patient management) the evidence is inadequate, because categories 3, 4 and 5 are absent and the thermal coefficients are estimates. The model would need bench measurement of a neonatal circuit's heat loss and of recirculation against flow before any such use could be considered.
 
 ## 7. Limitations of this assessment
 
 The comparison with Mojoli et al. uses published aggregate statistics; their individual data points were not available. The self-tests and the cross-check were written by the same author as the engine; the Python implementation was written from the equations, not from the JavaScript, but a shared misunderstanding of the physics would pass both. See `docs/limitations.md`.
 
-## Comparison with Mojoli et al. 2015 — first run, coefficients fixed from geometry
+## Comparison with Mojoli et al. 2015: first run, coefficients fixed from geometry
 
 Run on 6 December 2026 with `adultUAFitFactor = 1`, room 22 °C, gas inlet 22 °C dry, adult circuit UA 2.73 W/K (3/8" tubing 4 m, oxygenator housing 0.10 m², pump head 0.02 m², h = 10 W/(m²K)).
 

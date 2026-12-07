@@ -5,9 +5,9 @@
   var setText = function (id, s) { var e = $(id); if (e) e.textContent = s; };
   var fmt = function (x, d) { return Number.isFinite(x) ? x.toFixed(d) : '–'; };
   var pct = function (x, d) { return fmt(100 * x, d === undefined ? 1 : d); };
-  var DT = 5, SPEED = 180;                       // simulated seconds per step; sim seconds per real second
+  var DT = 5;                                    // simulated seconds per step
 
-  var state = { p: M.defaults(), scenario: null, hours: 2, run: null, t: 0, paused: false, out: null, uq: null, uqTimer: null };
+  var state = { p: M.defaults(), scenario: null, hours: 2, run: null, t: 0, paused: false, speed: 180, events: [], out: null, uq: null, uqTimer: null };
 
   // ---- inputs ----------------------------------------------------------------
   var TEXT = ['massKg', 'pumpFlowMlPerKgMin', 'gasToBloodRatio', 'roomC', 'bathC', 'lungFraction'];
@@ -34,17 +34,18 @@
     }
     e.classList.remove('invalid'); $('inputMsg').textContent = '';
     if ($(k + 'R')) $(k + 'R').value = String(v);
-    state.p[k] = v; state.scenario = null; recompute();
+    state.p[k] = v; state.scenario = null; recompute(k + ' ' + v);
   }
   function onRange(ev) {
     var k = ev.target.id.slice(0, -1); $(k).value = ev.target.value; onText({ target: $(k) });
   }
-  function onOther() {
-    var p = state.p;
+  function onOther(ev) {
+    var p = state.p, e = ev.target;
     p.heOn = $('heOn').checked ? 1 : 0; p.warmerOn = $('warmerOn').checked ? 1 : 0;
     p.recircFraction = Number($('cannula').value); p.primeHct = Number($('prime').value);
     Object.assign(p, TUBING[$('tubing').value]);
-    state.scenario = null; recompute();
+    var label = e.id === 'heOn' ? 'bath ' + (e.checked ? 'on' : 'off') : e.id === 'warmerOn' ? 'warmer ' + (e.checked ? 'on' : 'off') : e.id + ' changed';
+    state.scenario = null; recompute(label);
   }
 
   // ---- scenarios ------------------------------------------------------------------
@@ -78,15 +79,35 @@
     return 0.5 * (lo + hi);
   }
 
-  function recompute() {
+  // Minutes until the patient drops below T on this run, or Infinity within 6 h.
+  function minutesTo(p, s0, T) {
+    var r = M.thermalRun(p, { hours: 6, dt: 30, s0: s0 });
+    for (var i = 0; i < r.t.length; i++) if (r.Tp[i] < T) return r.t[i] / 60;
+    return Infinity;
+  }
+  // change: a short label when an input changed during a run; the run then
+  // continues from the present state and the moment is marked on the chart.
+  function recompute(change) {
     var p = state.p, rd = M.read(p), si = rd.si, q = si.p;
     if (!state.scenario) state.hours = 2;
     // The run starts from the steady state before the event: bath on and, in a scenario, the warmer as it was before the failure.
     var pre = Object.assign({}, p, { heOn: 1 }); if (state.scenario) pre.warmerOn = M.defaults().warmerOn;
     var base = M.thermalSteady(pre);
     var s0 = { Tp: base.Tp, Tc: (q.primeC < q.bathC - 0.5) ? q.primeC : base.Tc };
-    state.run = M.thermalRun(p, { hours: state.hours, dt: DT, s0: s0 });
-    state.t = 0;
+    var now = s0;
+    if (change && state.run && state.t > 0) {
+      var r = state.run, i = Math.min(r.t.length - 1, Math.round(state.t / DT)), t0 = r.t[i];
+      now = { Tp: r.Tp[i], Tc: r.Tc[i] };
+      if (state.hours * 3600 - t0 < 1800) state.hours += 1;
+      var f = M.thermalRun(p, { hours: state.hours - t0 / 3600, dt: DT, s0: now });
+      state.run = { t: r.t.slice(0, i + 1).concat(f.t.slice(1).map(function (x) { return x + t0; })),
+        Tp: r.Tp.slice(0, i + 1).concat(f.Tp.slice(1)), Tc: r.Tc.slice(0, i + 1).concat(f.Tc.slice(1)), W: r.W.slice(0, i + 1).concat(f.W.slice(1)) };
+      var last = state.events[state.events.length - 1];   // a slider drag is one event, not thirty
+      if (last && t0 - last.t < 300 && last.label.split(' ')[0] === change.split(' ')[0]) last.label = change; else state.events.push({ t: t0, label: change });
+    } else {
+      state.run = M.thermalRun(p, { hours: state.hours, dt: DT, s0: s0 });
+      state.t = 0; state.events = [];
+    }
     var st = M.thermalSteady(p), o = M.oxygen(p), pr = M.prime(p), cp = M.circuitPressures(p, si.Q * 6e4);
     var need = M.flowForTarget(p, q.satTarget), h = M.headline(p);
     var out = { si: si, q: q, st: st, o: o, pr: pr, cp: cp, need: need, h: h, clamped: rd.clamped };
@@ -98,6 +119,7 @@
     out.stGas = M.thermalSteady(Object.assign({}, p, { gasToBloodRatio: q.gasToBloodRatio / 2 })); out.gasGainW = st.W.gas - out.stGas.W.gas;
     var both = M.thermalRun(Object.assign({}, p, { heOn: 0, warmerOn: 0 }), { hours: 1, dt: DT, s0: s0 });
     out.coolBoth = both.Tp[0] - both.Tp[both.Tp.length - 1];
+    out.to36 = minutesTo(Object.assign({}, p, { heOn: 0 }), now, 36); out.to36Both = minutesTo(Object.assign({}, p, { heOn: 0, warmerOn: 0 }), now, 36);
     var mf = M.maxFlow(p); out.qMax = mf.QLPerMin; out.qMaxWhy = mf.limit; out.saAtQmax = M.oxygen(Object.assign({}, p, { pumpFlowMlPerKgMin: out.qMax * 1000 / q.massKg })).Sa;
     out.saRepo = M.oxygen(Object.assign({}, p, { recircFraction: 0.15 })).Sa;
     out.saHct = M.oxygen(p, { hbGPerDl: q.hctPatient * q.mchcGPerDl }).Sa;
@@ -136,6 +158,8 @@
     setText('rPdrain', fmt(cp.drainMmHg, 0)); setText('rPret', fmt(cp.returnMmHg, 0));
     flag('rPFlag', (cp.overSuction || cp.overOutlet) ? 'bad' : '', cp.overSuction ? 'beyond −300 mmHg' : cp.overOutlet ? 'beyond 400 mmHg' : '');
     setText('rDO2', fmt(o.DO2MlPerMin, 1)); setText('rVO2', fmt(o.VO2MlPerMin, 1));
+    var mins = function (m) { return m === 0 ? 'now' : Number.isFinite(m) ? fmt(m, 0) + ' min' : '> 6 h'; };
+    setText('rTo36', mins(out.to36)); setText('rTo36Both', mins(out.to36Both));
     setText('clampNote', out.clamped.length ? 'Clamped to the registry range: ' + out.clamped.map(function (k) { return k + ' → ' + q[k] + ' ' + P[k].unit; }).join('; ') : '');
     // scale
     var lossAt37 = si.UA.total * (37 - q.roomC) + M.gasHeatLossW(37, si);
@@ -236,7 +260,7 @@
     svg.appendChild(el('text', { x: (L + W - R) / 2, y: H - 6, 'text-anchor': 'middle' }, spec.x.label));
     svg.appendChild(el('text', { x: 12, y: (T + H - B) / 2, 'text-anchor': 'middle', transform: 'rotate(-90 12 ' + (T + H - B) / 2 + ')' }, spec.y.label));
     (spec.hlines || []).forEach(function (h) { svg.appendChild(el('line', { x1: L, x2: W - R, y1: sy(h.y), y2: sy(h.y), 'class': 'target' })); svg.appendChild(el('text', { x: W - R - 4, y: sy(h.y) - 4, 'text-anchor': 'end' }, h.label)); });
-    (spec.vlines || []).forEach(function (v) { if (v.x < spec.x.min || v.x > spec.x.max) return; svg.appendChild(el('line', { x1: sx(v.x), x2: sx(v.x), y1: T, y2: H - B, 'class': v.cls || 'target' })); svg.appendChild(el('text', { x: sx(v.x) + 4, y: T + 12 }, v.label)); });
+    (spec.vlines || []).forEach(function (v) { if (v.x < spec.x.min || v.x > spec.x.max) return; svg.appendChild(el('line', { x1: sx(v.x), x2: sx(v.x), y1: T, y2: H - B, 'class': v.cls || 'target' })); svg.appendChild(el('text', { x: sx(v.x) + 4, y: T + (v.row === undefined ? 12 : 26 + 12 * v.row) }, v.label)); });
     spec.series.forEach(function (s) {
       var d = s.pts.filter(function (p) { return Number.isFinite(p[1]); }).map(function (p, j) { return (j ? 'L' : 'M') + sx(p[0]).toFixed(1) + ' ' + sy(Math.max(spec.y.min, Math.min(spec.y.max, p[1]))).toFixed(1); }).join(' ');
       svg.appendChild(el('path', { d: d, 'class': 'series' + (svg.drawn ? '' : ' draw'), stroke: s.color, 'stroke-width': s.width || 2 }));
@@ -254,13 +278,16 @@
     if (!svg.hoverWired) { svg.hoverWired = true; svg.addEventListener('mousemove', chartHover); svg.addEventListener('mouseleave', chartHover); }
     return svg.scale;
   }
+  function chartX(svg, ev) {                     // data x under the pointer
+    var spec = svg.spec, sc = svg.scale, box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) * sc.W / box.width;
+    return spec.x.min + (px - sc.L) / (sc.W - sc.L - sc.R) * (spec.x.max - spec.x.min);
+  }
   // Readout under the pointer: a vertical line and, per series, the value at the nearest x.
   function chartHover(ev) {
     var svg = ev.currentTarget, spec = svg.spec, sc = svg.scale, old = svg.querySelector('.hover');
     if (old) svg.removeChild(old);
     if (ev.type === 'mouseleave') return;
-    var box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) * sc.W / box.width;
-    var x = spec.x.min + (px - sc.L) / (sc.W - sc.L - sc.R) * (spec.x.max - spec.x.min);
+    var x = chartX(svg, ev);
     if (x < spec.x.min || x > spec.x.max) return;
     var g = el('g', { 'class': 'hover' });
     g.appendChild(el('line', { x1: sc.sx(x), x2: sc.sx(x), y1: sc.T, y2: sc.H - sc.B }));
@@ -281,8 +308,9 @@
     var step = Math.max(1, Math.floor(r.t.length / 300));
     var pts = function (arr) { var o = []; for (var i = 0; i < r.t.length; i += step) o.push([r.t[i] / 60, arr[i]]); o.push([r.t[r.t.length - 1] / 60, arr[r.t.length - 1]]); return o; };
     tempScale = drawChart($('chartTemp'), { x: { min: 0, max: state.hours * 60, label: 'time (min)' }, y: { min: lo, max: hi, label: 'temperature (°C)' },
-      series: [{ pts: pts(r.Tc), color: '#8fb3cc', label: 'circuit' }, { pts: pts(r.Tp), color: '#15202a', label: 'patient' }],
-      hlines: [{ y: 37, label: '37 °C' }] });
+      series: [{ pts: pts(r.Tc), color: '#9db5c4', label: 'circuit' }, { pts: pts(r.Tp), color: '#221e1a', label: 'patient' }],
+      hlines: [{ y: 37, label: '37 °C' }],
+      vlines: state.events.map(function (e, j) { return { x: e.t / 60, label: e.label, cls: 'event', row: j }; }) });
     $('chartTemp').appendChild(el('line', { id: 'tempCursor', 'class': 'cursor', x1: tempScale.sx(0), x2: tempScale.sx(0), y1: tempScale.T, y2: tempScale.H - tempScale.B }));
   }
   function drawSatChart() {
@@ -322,14 +350,22 @@
     var skin = 'rgb(' + warm.map(function (v, j) { return Math.round(cold[j] + (v - cold[j]) * k); }).join(',') + ')';
     Array.prototype.forEach.call(svg.querySelectorAll('.body'), function (e) { e.style.fill = skin; });
   }
-  var lastFrame = null;
+  var lastFrame = null, scrubbing = false;
   function frame(now) {
-    if (lastFrame !== null && !state.paused) {
+    if (lastFrame !== null && !state.paused && !scrubbing) {
       var end = state.run.t[state.run.t.length - 1];
-      state.t = Math.min(end, state.t + (now - lastFrame) / 1000 * SPEED);
+      state.t = Math.min(end, state.t + (now - lastFrame) / 1000 * state.speed);
       updateLive();
     }
     lastFrame = now; requestAnimationFrame(frame);
+  }
+  // Drag on the temperature chart to move the clock.
+  function scrub(ev) {
+    if (ev.type === 'mousedown') scrubbing = true;
+    if (!scrubbing) return;
+    if (ev.type === 'mouseup' || ev.type === 'mouseleave') { scrubbing = false; return; }
+    var end = state.run.t[state.run.t.length - 1];
+    state.t = Math.min(end, Math.max(0, chartX($('chartTemp'), ev) * 60)); updateLive();
   }
 
   // ---- CSV ------------------------------------------------------------------
@@ -346,9 +382,11 @@
     buildScenarios(); renderStatic(); writeInputs();
     TEXT.forEach(function (k) { $(k).addEventListener('input', onText); });
     RANGE.forEach(function (k) { $(k + 'R').addEventListener('input', onRange); });
+    $('speed').addEventListener('change', function () { state.speed = Number(this.value); });
+    ['mousedown', 'mousemove', 'mouseup', 'mouseleave'].forEach(function (t) { $('chartTemp').addEventListener(t, scrub); });
     ['heOn', 'warmerOn', 'cannula', 'tubing', 'prime'].forEach(function (k) { $(k).addEventListener('change', onOther); });
     $('btnPause').addEventListener('click', function () { state.paused = !state.paused; $('btnPause').textContent = state.paused ? 'Resume' : 'Pause'; });
-    $('btnReset').addEventListener('click', function () { state.t = 0; state.paused = false; $('btnPause').textContent = 'Pause'; updateLive(); });
+    $('btnReset').addEventListener('click', function () { state.paused = false; $('btnPause').textContent = 'Pause'; recompute(); });
     $('btnDefaults').addEventListener('click', function () { state.p = M.defaults(); state.scenario = null; state.hours = 2; writeInputs(); recompute(); });
     $('btnCsv').addEventListener('click', function () {
       var blob = new Blob([csv()], { type: 'text/csv' });

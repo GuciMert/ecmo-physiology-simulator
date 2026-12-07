@@ -167,6 +167,33 @@ with sync_playwright() as pw:
     page.mouse.move(0, 0); page.wait_for_timeout(100)
     check(page.locator('#chartTemp .hover').count() == 0, 'readout disappears when the pointer leaves')
 
+    # time to 36 C is a number at the defaults
+    to36 = page.text_content('#rTo36').strip(); both = page.text_content('#rTo36Both').strip()
+    check(to36.endswith('min') and both.endswith('min') and float(both.split()[0]) < float(to36.split()[0]), 'time to 36 C: bath off %s, bath and warmer off %s' % (to36, both))
+
+    # a change during the run continues from the present moment and is marked on the chart
+    page.click('#btnDefaults'); page.wait_for_timeout(1500)
+    t_before = page.text_content('#lblT').strip()
+    page.uncheck('#heOn'); page.wait_for_timeout(300)
+    t_after = page.text_content('#lblT').strip()
+    events = page.locator('#chartTemp .event').count()
+    check(t_before != '0:00 h' and t_after >= t_before and events == 1, 'bath switched off at %s: run continues (now %s), one event line' % (t_before, t_after))
+    page.click('#btnReset'); page.wait_for_timeout(50)
+    check(page.locator('#chartTemp .event').count() == 0 and page.text_content('#lblT').strip() <= '0:01 h', 'reset clears the events and restarts at 0:00 (%s)' % page.text_content('#lblT').strip())
+    page.check('#heOn'); page.click('#btnReset'); page.wait_for_timeout(50)
+
+    # speed and scrubbing
+    page.select_option('#speed', '1'); page.click('#btnReset'); page.wait_for_timeout(1200)
+    check(page.text_content('#lblT').strip() == '0:00 h', 'at 1x the clock has not reached a minute after 1.2 s')
+    page.select_option('#speed', '180')
+    page.evaluate("document.getElementById('s-heat').open = true"); page.wait_for_timeout(200)
+    page.locator('#chartTemp').scroll_into_view_if_needed(); box = page.locator('#chartTemp').bounding_box()
+    page.mouse.move(box['x'] + box['width'] * 0.5, box['y'] + box['height'] * 0.5); page.mouse.down(); page.mouse.move(box['x'] + box['width'] * 0.6, box['y'] + box['height'] * 0.5); page.mouse.up()
+    page.wait_for_timeout(100)
+    t_scrub = page.text_content('#lblT').strip()
+    check(t_scrub >= '1:00 h', 'dragging on the temperature chart moves the clock (%s)' % t_scrub)
+    page.click('#btnReset'); page.wait_for_timeout(100)
+
     # a hash that is not a valid selector must not break start-up
     page.goto(URL + '#1'); page.reload(); page.wait_for_timeout(500)
     check(page.text_content('#lblTp').strip() not in ('', '–') and not errors, 'page initialises with the hash #1 (Tp %s)' % page.text_content('#lblTp'))

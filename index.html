@@ -17,8 +17,8 @@
    Type sizes: 11 12 13 14 15 17 20 24 28. Weights 400 500 600. One accent, the terracotta of the warmer.
    Drainage blue and return red are the clinical convention and stay. */
 :root {
-  --paper: #f3eee6; --sheet: #fdfaf5; --ink: #2b241d; --ink-2: #5b5147; --ink-3: #7f7468;
-  --rule: #d9cfc2; --grid: #e9e2d7; --accent: #a8441a; --accent-2: #9db5c4; --warm: #b8471f; --cool: #2f7bb0;
+  --paper: #f6f3ee; --sheet: #fffdfa; --ink: #221e1a; --ink-2: #57504a; --ink-3: #7c746c;
+  --rule: #dbd3c9; --grid: #ebe5dc; --accent: #a8441a; --accent-2: #9db5c4; --warm: #b8471f; --cool: #2f7bb0;
   --bad: #a3271d; --bad-bg: #f9e7e3; --ok: #2d6a3e; --ok-bg: #e7f1e6; --flag-bg: #fbeedb;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --ui: 'Fira Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -45,7 +45,11 @@ button, .button { font: 500 13px/1 var(--ui); min-width: 72px; text-align: cente
 button:hover, .button:hover { border-color: var(--ink-3); background: var(--paper); }
 button:active, .button:active { transform: scale(0.98); }
 button:focus-visible, .button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.clock { font-size: 13px; color: var(--ink-2); min-width: 92px; text-align: right; }
+.clock { font-size: 13px; color: var(--ink-2); min-width: 92px; text-align: right; font-variant-numeric: tabular-nums; }
+.speed { font-size: 12px; color: var(--ink-3); display: flex; align-items: center; gap: 4px; }
+.speed select { font: 400 13px var(--ui); color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 4px 6px; }
+#chartTemp { cursor: ew-resize; }
+.chart .event { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 3; }
 
 /* first screen */
 main { padding: 16px 24px 24px; }
@@ -88,7 +92,7 @@ svg .sub { font-size: 9px; baseline-shift: -25%; }
 .controls label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ink-2); font-weight: 500; }
 .controls label.check { flex-direction: row; align-items: center; gap: 8px; padding-top: 8px; }
 .controls .unit { font-weight: 400; color: var(--ink-3); }
-.controls input[type=text], .controls select { font: 400 14px var(--ui); color: var(--ink); background: #fffdf9; border: 1px solid var(--rule); border-radius: 4px; padding: 4px 8px; width: 100%; transition: border-color 120ms var(--ease); }
+.controls input[type=text], .controls select { font: 400 14px var(--ui); color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 4px 8px; width: 100%; transition: border-color 120ms var(--ease); }
 .controls input[type=range] { width: 100%; margin: 0; height: 12px; accent-color: var(--accent); cursor: pointer; }
 .controls input.invalid { border-color: var(--bad); background: var(--bad-bg); }
 .msg { grid-column: 1 / -1; font-size: 12px; color: var(--bad); min-height: 16px; margin: 0; }
@@ -133,7 +137,7 @@ svg .sub { font-size: 9px; baseline-shift: -25%; }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
 .sec[open] .body { animation: rise 180ms var(--ease); }
 .sec .body > p:first-child { margin-top: 12px; }
-.chart { width: 100%; max-width: 640px; height: auto; display: block; background: #fffdf9; border: 1px solid var(--grid); border-radius: 6px; }
+.chart { width: 100%; max-width: 640px; height: auto; display: block; background: var(--sheet); border: 1px solid var(--grid); border-radius: 6px; }
 figure { margin: 12px 0; }
 .data { border-collapse: collapse; font-size: 14px; margin: 8px 0 12px; width: 100%; }
 .data th, .data td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--grid); vertical-align: top; }
@@ -162,7 +166,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
 @keyframes draw { from { stroke-dashoffset: 1600; } }
 .chart .series.draw { stroke-dasharray: 1600; animation: draw 900ms var(--ease); }
 .chart .hover line { stroke: var(--ink-2); stroke-width: 1; }
-.chart .hover text { fill: var(--ink); font-weight: 500; paint-order: stroke; stroke: #fffdf9; stroke-width: 3px; }
+.chart .hover text { fill: var(--ink); font-weight: 500; paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; }
 .chart .hover circle { fill: var(--sheet); stroke-width: 2; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -188,6 +192,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     <button id="btnReset" type="button">Reset simulation</button>
     <button id="btnDefaults" type="button">Restore default values</button>
     <a id="btnCsv" class="button" href="#" download="neonatal-ecmo-run.csv">Export CSV</a>
+    <label class="speed">speed <select id="speed" aria-label="Simulation speed"><option value="1">1×</option><option value="60">60×</option><option value="180" selected>180×</option></select></label>
     <span class="clock">t = <span id="lblT" class="live"></span></span>
   </div>
 </header>
@@ -253,7 +258,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
         <text x="460" y="404" class="lab small" text-anchor="middle">heat exchanger +<tspan id="lblHeW" class="live"></tspan> W</text>
       </g>
     </svg>
-    <figcaption>Live readings at the simulation time in the header. Blue: drainage (venous), red: return (oxygenated). Powers are instantaneous; the pump, cannula and lines are not to scale.</figcaption>
+    <figcaption>Live readings at the simulation time in the header. Blue: drainage (venous), red: return (oxygenated). Powers are instantaneous; the pump, cannula and lines are not to scale. A change made while the run is going on applies from that moment and is marked on the temperature chart; drag on that chart to move in time.</figcaption>
   </figure>
 
   <form class="controls" id="controls" autocomplete="off">
@@ -297,6 +302,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
       <tr><th>Steady temperatures, patient / circuit</th><td><span id="rTp" class="live"></span> / <span id="rTc" class="live"></span> °C</td></tr>
       <tr><th>Drainage / return pressure</th><td><span id="rPdrain" class="live"></span> / <span id="rPret" class="live"></span> mmHg <span id="rPFlag" class="flag"></span></td></tr>
       <tr><th>Oxygen delivery / consumption</th><td><span id="rDO2" class="live"></span> / <span id="rVO2" class="live"></span> mL/min</td></tr>
+      <tr><th>Time to 36 °C if the bath failed now / with the warmer too</th><td><span id="rTo36" class="live"></span> / <span id="rTo36Both" class="live"></span></td></tr>
     </table>
     <p class="note" id="clampNote" aria-live="polite"></p>
   </aside>
@@ -1163,9 +1169,9 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
   var setText = function (id, s) { var e = $(id); if (e) e.textContent = s; };
   var fmt = function (x, d) { return Number.isFinite(x) ? x.toFixed(d) : '–'; };
   var pct = function (x, d) { return fmt(100 * x, d === undefined ? 1 : d); };
-  var DT = 5, SPEED = 180;                       // simulated seconds per step; sim seconds per real second
+  var DT = 5;                                    // simulated seconds per step
 
-  var state = { p: M.defaults(), scenario: null, hours: 2, run: null, t: 0, paused: false, out: null, uq: null, uqTimer: null };
+  var state = { p: M.defaults(), scenario: null, hours: 2, run: null, t: 0, paused: false, speed: 180, events: [], out: null, uq: null, uqTimer: null };
 
   // ---- inputs ----------------------------------------------------------------
   var TEXT = ['massKg', 'pumpFlowMlPerKgMin', 'gasToBloodRatio', 'roomC', 'bathC', 'lungFraction'];
@@ -1192,17 +1198,18 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     }
     e.classList.remove('invalid'); $('inputMsg').textContent = '';
     if ($(k + 'R')) $(k + 'R').value = String(v);
-    state.p[k] = v; state.scenario = null; recompute();
+    state.p[k] = v; state.scenario = null; recompute(k + ' ' + v);
   }
   function onRange(ev) {
     var k = ev.target.id.slice(0, -1); $(k).value = ev.target.value; onText({ target: $(k) });
   }
-  function onOther() {
-    var p = state.p;
+  function onOther(ev) {
+    var p = state.p, e = ev.target;
     p.heOn = $('heOn').checked ? 1 : 0; p.warmerOn = $('warmerOn').checked ? 1 : 0;
     p.recircFraction = Number($('cannula').value); p.primeHct = Number($('prime').value);
     Object.assign(p, TUBING[$('tubing').value]);
-    state.scenario = null; recompute();
+    var label = e.id === 'heOn' ? 'bath ' + (e.checked ? 'on' : 'off') : e.id === 'warmerOn' ? 'warmer ' + (e.checked ? 'on' : 'off') : e.id + ' changed';
+    state.scenario = null; recompute(label);
   }
 
   // ---- scenarios ------------------------------------------------------------------
@@ -1236,15 +1243,35 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     return 0.5 * (lo + hi);
   }
 
-  function recompute() {
+  // Minutes until the patient drops below T on this run, or Infinity within 6 h.
+  function minutesTo(p, s0, T) {
+    var r = M.thermalRun(p, { hours: 6, dt: 30, s0: s0 });
+    for (var i = 0; i < r.t.length; i++) if (r.Tp[i] < T) return r.t[i] / 60;
+    return Infinity;
+  }
+  // change: a short label when an input changed during a run; the run then
+  // continues from the present state and the moment is marked on the chart.
+  function recompute(change) {
     var p = state.p, rd = M.read(p), si = rd.si, q = si.p;
     if (!state.scenario) state.hours = 2;
     // The run starts from the steady state before the event: bath on and, in a scenario, the warmer as it was before the failure.
     var pre = Object.assign({}, p, { heOn: 1 }); if (state.scenario) pre.warmerOn = M.defaults().warmerOn;
     var base = M.thermalSteady(pre);
     var s0 = { Tp: base.Tp, Tc: (q.primeC < q.bathC - 0.5) ? q.primeC : base.Tc };
-    state.run = M.thermalRun(p, { hours: state.hours, dt: DT, s0: s0 });
-    state.t = 0;
+    var now = s0;
+    if (change && state.run && state.t > 0) {
+      var r = state.run, i = Math.min(r.t.length - 1, Math.round(state.t / DT)), t0 = r.t[i];
+      now = { Tp: r.Tp[i], Tc: r.Tc[i] };
+      if (state.hours * 3600 - t0 < 1800) state.hours += 1;
+      var f = M.thermalRun(p, { hours: state.hours - t0 / 3600, dt: DT, s0: now });
+      state.run = { t: r.t.slice(0, i + 1).concat(f.t.slice(1).map(function (x) { return x + t0; })),
+        Tp: r.Tp.slice(0, i + 1).concat(f.Tp.slice(1)), Tc: r.Tc.slice(0, i + 1).concat(f.Tc.slice(1)), W: r.W.slice(0, i + 1).concat(f.W.slice(1)) };
+      var last = state.events[state.events.length - 1];   // a slider drag is one event, not thirty
+      if (last && t0 - last.t < 300 && last.label.split(' ')[0] === change.split(' ')[0]) last.label = change; else state.events.push({ t: t0, label: change });
+    } else {
+      state.run = M.thermalRun(p, { hours: state.hours, dt: DT, s0: s0 });
+      state.t = 0; state.events = [];
+    }
     var st = M.thermalSteady(p), o = M.oxygen(p), pr = M.prime(p), cp = M.circuitPressures(p, si.Q * 6e4);
     var need = M.flowForTarget(p, q.satTarget), h = M.headline(p);
     var out = { si: si, q: q, st: st, o: o, pr: pr, cp: cp, need: need, h: h, clamped: rd.clamped };
@@ -1256,6 +1283,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     out.stGas = M.thermalSteady(Object.assign({}, p, { gasToBloodRatio: q.gasToBloodRatio / 2 })); out.gasGainW = st.W.gas - out.stGas.W.gas;
     var both = M.thermalRun(Object.assign({}, p, { heOn: 0, warmerOn: 0 }), { hours: 1, dt: DT, s0: s0 });
     out.coolBoth = both.Tp[0] - both.Tp[both.Tp.length - 1];
+    out.to36 = minutesTo(Object.assign({}, p, { heOn: 0 }), now, 36); out.to36Both = minutesTo(Object.assign({}, p, { heOn: 0, warmerOn: 0 }), now, 36);
     var mf = M.maxFlow(p); out.qMax = mf.QLPerMin; out.qMaxWhy = mf.limit; out.saAtQmax = M.oxygen(Object.assign({}, p, { pumpFlowMlPerKgMin: out.qMax * 1000 / q.massKg })).Sa;
     out.saRepo = M.oxygen(Object.assign({}, p, { recircFraction: 0.15 })).Sa;
     out.saHct = M.oxygen(p, { hbGPerDl: q.hctPatient * q.mchcGPerDl }).Sa;
@@ -1294,6 +1322,8 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     setText('rPdrain', fmt(cp.drainMmHg, 0)); setText('rPret', fmt(cp.returnMmHg, 0));
     flag('rPFlag', (cp.overSuction || cp.overOutlet) ? 'bad' : '', cp.overSuction ? 'beyond −300 mmHg' : cp.overOutlet ? 'beyond 400 mmHg' : '');
     setText('rDO2', fmt(o.DO2MlPerMin, 1)); setText('rVO2', fmt(o.VO2MlPerMin, 1));
+    var mins = function (m) { return m === 0 ? 'now' : Number.isFinite(m) ? fmt(m, 0) + ' min' : '> 6 h'; };
+    setText('rTo36', mins(out.to36)); setText('rTo36Both', mins(out.to36Both));
     setText('clampNote', out.clamped.length ? 'Clamped to the registry range: ' + out.clamped.map(function (k) { return k + ' → ' + q[k] + ' ' + P[k].unit; }).join('; ') : '');
     // scale
     var lossAt37 = si.UA.total * (37 - q.roomC) + M.gasHeatLossW(37, si);
@@ -1394,7 +1424,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     svg.appendChild(el('text', { x: (L + W - R) / 2, y: H - 6, 'text-anchor': 'middle' }, spec.x.label));
     svg.appendChild(el('text', { x: 12, y: (T + H - B) / 2, 'text-anchor': 'middle', transform: 'rotate(-90 12 ' + (T + H - B) / 2 + ')' }, spec.y.label));
     (spec.hlines || []).forEach(function (h) { svg.appendChild(el('line', { x1: L, x2: W - R, y1: sy(h.y), y2: sy(h.y), 'class': 'target' })); svg.appendChild(el('text', { x: W - R - 4, y: sy(h.y) - 4, 'text-anchor': 'end' }, h.label)); });
-    (spec.vlines || []).forEach(function (v) { if (v.x < spec.x.min || v.x > spec.x.max) return; svg.appendChild(el('line', { x1: sx(v.x), x2: sx(v.x), y1: T, y2: H - B, 'class': v.cls || 'target' })); svg.appendChild(el('text', { x: sx(v.x) + 4, y: T + 12 }, v.label)); });
+    (spec.vlines || []).forEach(function (v) { if (v.x < spec.x.min || v.x > spec.x.max) return; svg.appendChild(el('line', { x1: sx(v.x), x2: sx(v.x), y1: T, y2: H - B, 'class': v.cls || 'target' })); svg.appendChild(el('text', { x: sx(v.x) + 4, y: T + (v.row === undefined ? 12 : 26 + 12 * v.row) }, v.label)); });
     spec.series.forEach(function (s) {
       var d = s.pts.filter(function (p) { return Number.isFinite(p[1]); }).map(function (p, j) { return (j ? 'L' : 'M') + sx(p[0]).toFixed(1) + ' ' + sy(Math.max(spec.y.min, Math.min(spec.y.max, p[1]))).toFixed(1); }).join(' ');
       svg.appendChild(el('path', { d: d, 'class': 'series' + (svg.drawn ? '' : ' draw'), stroke: s.color, 'stroke-width': s.width || 2 }));
@@ -1412,13 +1442,16 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     if (!svg.hoverWired) { svg.hoverWired = true; svg.addEventListener('mousemove', chartHover); svg.addEventListener('mouseleave', chartHover); }
     return svg.scale;
   }
+  function chartX(svg, ev) {                     // data x under the pointer
+    var spec = svg.spec, sc = svg.scale, box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) * sc.W / box.width;
+    return spec.x.min + (px - sc.L) / (sc.W - sc.L - sc.R) * (spec.x.max - spec.x.min);
+  }
   // Readout under the pointer: a vertical line and, per series, the value at the nearest x.
   function chartHover(ev) {
     var svg = ev.currentTarget, spec = svg.spec, sc = svg.scale, old = svg.querySelector('.hover');
     if (old) svg.removeChild(old);
     if (ev.type === 'mouseleave') return;
-    var box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) * sc.W / box.width;
-    var x = spec.x.min + (px - sc.L) / (sc.W - sc.L - sc.R) * (spec.x.max - spec.x.min);
+    var x = chartX(svg, ev);
     if (x < spec.x.min || x > spec.x.max) return;
     var g = el('g', { 'class': 'hover' });
     g.appendChild(el('line', { x1: sc.sx(x), x2: sc.sx(x), y1: sc.T, y2: sc.H - sc.B }));
@@ -1439,8 +1472,9 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     var step = Math.max(1, Math.floor(r.t.length / 300));
     var pts = function (arr) { var o = []; for (var i = 0; i < r.t.length; i += step) o.push([r.t[i] / 60, arr[i]]); o.push([r.t[r.t.length - 1] / 60, arr[r.t.length - 1]]); return o; };
     tempScale = drawChart($('chartTemp'), { x: { min: 0, max: state.hours * 60, label: 'time (min)' }, y: { min: lo, max: hi, label: 'temperature (°C)' },
-      series: [{ pts: pts(r.Tc), color: '#8fb3cc', label: 'circuit' }, { pts: pts(r.Tp), color: '#15202a', label: 'patient' }],
-      hlines: [{ y: 37, label: '37 °C' }] });
+      series: [{ pts: pts(r.Tc), color: '#9db5c4', label: 'circuit' }, { pts: pts(r.Tp), color: '#221e1a', label: 'patient' }],
+      hlines: [{ y: 37, label: '37 °C' }],
+      vlines: state.events.map(function (e, j) { return { x: e.t / 60, label: e.label, cls: 'event', row: j }; }) });
     $('chartTemp').appendChild(el('line', { id: 'tempCursor', 'class': 'cursor', x1: tempScale.sx(0), x2: tempScale.sx(0), y1: tempScale.T, y2: tempScale.H - tempScale.B }));
   }
   function drawSatChart() {
@@ -1480,14 +1514,22 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     var skin = 'rgb(' + warm.map(function (v, j) { return Math.round(cold[j] + (v - cold[j]) * k); }).join(',') + ')';
     Array.prototype.forEach.call(svg.querySelectorAll('.body'), function (e) { e.style.fill = skin; });
   }
-  var lastFrame = null;
+  var lastFrame = null, scrubbing = false;
   function frame(now) {
-    if (lastFrame !== null && !state.paused) {
+    if (lastFrame !== null && !state.paused && !scrubbing) {
       var end = state.run.t[state.run.t.length - 1];
-      state.t = Math.min(end, state.t + (now - lastFrame) / 1000 * SPEED);
+      state.t = Math.min(end, state.t + (now - lastFrame) / 1000 * state.speed);
       updateLive();
     }
     lastFrame = now; requestAnimationFrame(frame);
+  }
+  // Drag on the temperature chart to move the clock.
+  function scrub(ev) {
+    if (ev.type === 'mousedown') scrubbing = true;
+    if (!scrubbing) return;
+    if (ev.type === 'mouseup' || ev.type === 'mouseleave') { scrubbing = false; return; }
+    var end = state.run.t[state.run.t.length - 1];
+    state.t = Math.min(end, Math.max(0, chartX($('chartTemp'), ev) * 60)); updateLive();
   }
 
   // ---- CSV ------------------------------------------------------------------
@@ -1504,9 +1546,11 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     buildScenarios(); renderStatic(); writeInputs();
     TEXT.forEach(function (k) { $(k).addEventListener('input', onText); });
     RANGE.forEach(function (k) { $(k + 'R').addEventListener('input', onRange); });
+    $('speed').addEventListener('change', function () { state.speed = Number(this.value); });
+    ['mousedown', 'mousemove', 'mouseup', 'mouseleave'].forEach(function (t) { $('chartTemp').addEventListener(t, scrub); });
     ['heOn', 'warmerOn', 'cannula', 'tubing', 'prime'].forEach(function (k) { $(k).addEventListener('change', onOther); });
     $('btnPause').addEventListener('click', function () { state.paused = !state.paused; $('btnPause').textContent = state.paused ? 'Resume' : 'Pause'; });
-    $('btnReset').addEventListener('click', function () { state.t = 0; state.paused = false; $('btnPause').textContent = 'Pause'; updateLive(); });
+    $('btnReset').addEventListener('click', function () { state.paused = false; $('btnPause').textContent = 'Pause'; recompute(); });
     $('btnDefaults').addEventListener('click', function () { state.p = M.defaults(); state.scenario = null; state.hours = 2; writeInputs(); recompute(); });
     $('btnCsv').addEventListener('click', function () {
       var blob = new Blob([csv()], { type: 'text/csv' });

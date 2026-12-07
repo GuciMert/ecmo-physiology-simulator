@@ -9,6 +9,7 @@
     <button id="btnReset" type="button">Reset simulation</button>
     <button id="btnDefaults" type="button">Restore default values</button>
     <a id="btnCsv" class="button" href="#" download="neonatal-ecmo-run.csv">Export CSV</a>
+    <label class="speed">speed <select id="speed" aria-label="Simulation speed"><option value="1">1×</option><option value="60">60×</option><option value="180" selected>180×</option></select></label>
     <span class="clock">t = <span id="lblT" class="live"></span></span>
   </div>
 </header>
@@ -74,7 +75,7 @@
         <text x="460" y="404" class="lab small" text-anchor="middle">heat exchanger +<tspan id="lblHeW" class="live"></tspan> W</text>
       </g>
     </svg>
-    <figcaption>Live readings at the simulation time in the header. Blue: drainage (venous), red: return (oxygenated). Powers are instantaneous; the pump, cannula and lines are not to scale.</figcaption>
+    <figcaption>Live readings at the simulation time in the header. Blue: drainage (venous), red: return (oxygenated). Powers are instantaneous; the pump, cannula and lines are not to scale. A change made while the run is going on applies from that moment and is marked on the temperature chart; drag on that chart to move in time.</figcaption>
   </figure>
 
   <form class="controls" id="controls" autocomplete="off">
@@ -118,6 +119,7 @@
       <tr><th>Steady temperatures, patient / circuit</th><td><span id="rTp" class="live"></span> / <span id="rTc" class="live"></span> °C</td></tr>
       <tr><th>Drainage / return pressure</th><td><span id="rPdrain" class="live"></span> / <span id="rPret" class="live"></span> mmHg <span id="rPFlag" class="flag"></span></td></tr>
       <tr><th>Oxygen delivery / consumption</th><td><span id="rDO2" class="live"></span> / <span id="rVO2" class="live"></span> mL/min</td></tr>
+      <tr><th>Time to 36 °C if the bath failed now / with the warmer too</th><td><span id="rTo36" class="live"></span> / <span id="rTo36Both" class="live"></span></td></tr>
     </table>
     <p class="note" id="clampNote" aria-live="polite"></p>
   </aside>

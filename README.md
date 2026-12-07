@@ -16,6 +16,10 @@ In an adult the extracorporeal circuit is small next to the patient. In a 3 kg n
 
 Six scenarios (heat exchanger off, power failure on battery, unwarmed prime, crystalloid prime, malpositioned cannula, low-prime circuit), an uncertainty analysis over the parameter ranges, a self-test table, the parameter registry and the references are all on the page. Every section is closed by default: title, one sentence, live result; details on click.
 
+The page is made for nurses in training as much as for engineers. The circuit moves at the pump's pace, the lamp brightens with the warmer power and the neonate's skin tint follows its temperature. Settings can be changed while the clock runs: the run continues from that moment and the change is marked on the temperature chart, so a bedside sequence can be played through, such as the water bath failing at 20 min, the warmer at 40 min and both restored at 60 min. The answer panel also gives the time to 36 °C if the bath failed now.
+
+![An intervention sequence on the temperature chart](docs/screenshots/intervention.png)
+
 The page carries on every screen: *A mathematical model of an idealised circuit and patient, not a basis for clinical decisions.*
 
 ## Repository
@@ -43,7 +47,7 @@ python3 build.py             # rebuild index.html from src/
 node tests/registry_md.js    # regenerate docs/parameter-registry.md from src/params.js
 ```
 
-Results of the last full run (6 December 2026, Chrome, Node 22, SciPy 1.18): 118 registry checks, 25 thermal, 35 oxygen, 25 prime, 212 self-test and 50 golden assertions passed; cross-check differences at most 2.9 × 10⁻⁶ K and 2 × 10⁻¹⁶ in saturation over 13 parameter sets; 46 browser checks passed. See `tests/validation.json` and `docs/verification-validation.md`.
+Results of the last full run (6 December 2026, Chrome, Node 22, SciPy 1.18): 118 registry checks, 25 thermal, 35 oxygen, 25 prime, 212 self-test and 50 golden assertions passed; cross-check differences at most 2.9 × 10⁻⁶ K and 2 × 10⁻¹⁶ in saturation over 13 parameter sets; 51 browser checks passed. See `tests/validation.json` and `docs/verification-validation.md`.
 
 ## Publishing on GitHub Pages
 

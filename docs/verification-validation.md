@@ -1,6 +1,47 @@
 # Verification and validation
 
-(Full FDA-structured document written in Task 9; this section records the first Mojoli comparison as the design requires: coefficients fixed from geometry before the comparison, result kept whatever it is.)
+Structured on the FDA guidance *Assessing the Credibility of Computational Modeling and Simulation in Medical Device Submissions* (17 November 2023): question of interest, context of use, model risk, the eight categories of credibility evidence, and an adequacy assessment. The guidance is written for regulatory submissions; it is used here as a discipline for saying what evidence exists and what does not. Nothing in this document is a submission or a claim of validation.
+
+## 1. Question of interest
+
+How do circuit scale and operating choices bound thermal stability, effective oxygen delivery and haematocrit in a computational model of neonatal venovenous ECMO? The decision the model informs is a reader's understanding of three coupled difficulties; no device, design or patient decision is made from it.
+
+## 2. Context of use
+
+An interactive, self-contained web page and the same engine under Node compute, for an idealised 3 kg neonate and a ¼″ circuit with a 13 Fr double-lumen cannula: (i) the two-node heat balance and its response to the heat exchanger, the warmer, the room and the prime; (ii) the steady-state oxygen balance with recirculation; (iii) the haematocrit after connection for a given prime. Outputs are shown as values with 90 % intervals from sampled inputs, as scenarios, and as reproducible experiments. The model is used for education and as a portfolio demonstration of modelling practice. It is not used in or near patient care, device design or procurement. Model influence on any decision: none.
+
+## 3. Model risk
+
+Decision consequence: no decision about a patient or a device depends on the model, so the consequence of a wrong result is a misunderstanding by a reader, corrected by the limitations the page carries. Model influence: none. Model risk: low. The credibility goals below are set accordingly: code verification to the level of analytical solutions and an independent implementation; plausibility and a comparison with published aggregate data for the thermal model; explicit statements of absent validation.
+
+## 4. Credibility evidence by category
+
+| Category | Present | What exists |
+|---|---|---|
+| 1. Code verification | yes | 21 self-tests run on every page load and under Node (`tests/test_*.js`): exponential solution of the single-node problem (relative error 7 × 10⁻¹⁵), two-node steady-state residual (< 10⁻¹³ K/s) across the warmer controller's kinks, energy conservation over 2 h (relative 10⁻⁶), observed RK4 order 4.01, Fick recirculation identity (10⁻¹⁶), bisection against the closed form (0), right-atrial mixing identity, red-cell mass conservation, ELSO tubing table, clamping and flag checks. Independent SciPy implementation (`tests/crosscheck.py`, DOP853 integrator, Brent root finder) on 12 parameter sets: largest differences 1.6 × 10⁻⁷ K (patient), 1.3 × 10⁻⁶ K (circuit), 2 × 10⁻¹⁶ in saturation, 0 in haematocrit (`tests/validation.json`). Golden snapshot of 50 default outputs (`tests/golden.json`). |
+| 2. Model calibration | no | No parameter was fitted. `adultUAFitFactor` exists for a declared calibrated variant and is 1. |
+| 3. Bench test validation | no | None for this model. The Mojoli comparison below is a comparison against published aggregate statistics of an adult circuit, not a validation (applicability to the neonatal circuit is limited: different geometry, flows and gas flows; no comparator uncertainty beyond the published SD). |
+| 4. In vivo validation | no | None. |
+| 5. Population-based validation | no | None. |
+| 6. Emergent model behaviour | partly | The gas-flow dependence of heat loss emerges from the humidification term and matches the direction Mojoli et al. report (p < 0.001). The blood-flow independence is a consequence of the well-mixed assumption and is therefore not evidence. The saturation maximum against flow (E4) emerges from proportional recirculation and matches the qualitative CFD argument of Rasooli et al. (2021); it has no measured comparator. |
+| 7. Model plausibility | yes | Every governing equation is a conservation law or a standard constitutive relation (`docs/mathematical-model.md`); every parameter has a source and a status (`docs/parameter-registry.md`: 58 parameters, of which 25 measured or specified, 18 guideline, 15 estimated with their reasoning). The crystalloid haematocrit range (E5) coincides with the 17–29 % measured by Merkle et al. (2004) on non-haemic primes in infants under 6 kg, a plausibility check rather than a validation because the CPB setting differs. |
+| 8. Calculation verification / UQ on the COU simulations | yes | Time-step convergence on the scenario runs (E6: fourth order, 5 s step converged to round-off, 120 s unstable against a 39 s circuit time constant). Latin-hypercube uncertainty on the headline results (400 runs, ten inputs over their registry ranges): cooling rate 0.8–4.9 K/h, arterial saturation 48–93 %, crystalloid haematocrit 16.7–25.1 %, steady patient temperature 35.4–36.5 °C. |
+
+## 5. Credibility factors and achieved levels
+
+- *Software quality assurance*: one engine file, no dependencies, every function exercised by a test; browser checks (30) on the built page in Chrome; the published `index.html` is byte-identical to the tested one (SHA-256 in `tests/validation.json`).
+- *Numerical code verification*: analytical solutions and an independent implementation, as above.
+- *Model form*: documented with assumptions and their consequences (`docs/model-assumptions.md`).
+- *Model inputs*: registry with ranges and status; estimates sampled in the uncertainty analysis.
+- *Relevance to the context of use*: the model computes exactly the quantities the page shows; no result is used beyond that.
+
+## 6. Adequacy assessment
+
+For the context of use (education and demonstration of modelling practice) the evidence is adequate: the equations are solved correctly, their basis is stated, their uncertainty is reported, and the page says on every screen that it is not a basis for clinical decisions. For any other context of use — device design, protocol design, patient management — the evidence is inadequate, because categories 3, 4 and 5 are absent and the thermal coefficients are estimates. The model would need bench measurement of a neonatal circuit's heat loss and of recirculation against flow before any such use could be considered.
+
+## 7. Limitations of this assessment
+
+The comparison with Mojoli et al. uses published aggregate statistics; their individual data points were not available. The self-tests and the cross-check were written by the same author as the engine; the Python implementation was written from the equations, not from the JavaScript, but a shared misunderstanding of the physics would pass both. See `docs/limitations.md`.
 
 ## Comparison with Mojoli et al. 2015 — first run, coefficients fixed from geometry
 

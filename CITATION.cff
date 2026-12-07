@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use this simulator, please cite it as below."
+title: "Neonatal ECMO Simulator: heat, recirculation and prime as one scale problem"
+version: 1.0.0
+date-released: 2026-12-06
+authors:
+  - given-names: Mert
+    family-names: "(GuciMert)"
+repository-code: "https://github.com/GuciMert/ecmo-physiology-simulator"
+url: "https://gucimert.github.io/ecmo-physiology-simulator/"
+license: MIT
+keywords:
+  - ECMO
+  - neonatal
+  - biomedical engineering
+  - computational physiology
+  - medical simulation
+  - verification and validation
+abstract: >-
+  An interactive mathematical model of a 3 kg neonate on venovenous ECMO. A two-node
+  heat balance, a steady-state oxygen balance with double-lumen-cannula recirculation,
+  and a red-cell mass balance at connection show how the circuit's scale relative to the
+  patient bounds thermal stability, effective oxygen delivery and haematocrit, with the
+  alternatives practitioners use and the limit each meets. Every parameter is sourced;
+  the engine is verified against analytical solutions and an independent SciPy
+  implementation; the thermal model is compared with published in-vitro measurements.

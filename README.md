@@ -43,7 +43,7 @@ python3 build.py             # rebuild index.html from src/
 node tests/registry_md.js    # regenerate docs/parameter-registry.md from src/params.js
 ```
 
-Results of the last full run (6 December 2026, Chrome, Node 22, SciPy 1.18): 114 registry checks, 20 thermal, 29 oxygen, 18 prime, 200 self-test and 50 golden assertions passed; cross-check differences at most 1.6 × 10⁻⁷ K and 2 × 10⁻¹⁶ in saturation over 12 parameter sets; 30 browser checks passed. See `tests/validation.json` and `docs/verification-validation.md`.
+Results of the last full run (6 December 2026, Chrome, Node 22, SciPy 1.18): 116 registry checks, 20 thermal, 29 oxygen, 23 prime, 209 self-test and 50 golden assertions passed; cross-check differences at most 6.7 × 10⁻⁷ K and 1 × 10⁻¹⁶ in saturation over 12 parameter sets; 30 browser checks passed. See `tests/validation.json` and `docs/verification-validation.md`.
 
 ## Publishing on GitHub Pages
 

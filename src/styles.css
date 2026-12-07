@@ -24,7 +24,7 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; 
 .sub { font-size: 15px; color: var(--ink-2); margin: 4px 0 0; }
 .ribbon { grid-area: ribbon; font-size: 12px; color: var(--ink-3); margin: 4px 0 0; }
 .actions { grid-area: actions; display: flex; gap: 8px; align-items: center; }
-button, .button { font: 500 13px/1 var(--ui); color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 8px 12px; cursor: pointer; text-decoration: none; }
+button, .button { font: 500 13px/1 var(--ui); min-width: 72px; text-align: center; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 8px 12px; cursor: pointer; text-decoration: none; }
 button:hover, .button:hover { border-color: var(--ink-3); }
 button:focus-visible, .button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .clock { font-size: 13px; color: var(--ink-2); min-width: 92px; text-align: right; }
@@ -48,9 +48,9 @@ figcaption { font-size: 12px; color: var(--ink-3); margin-top: 4px; }
 .lab { font: 400 12px var(--ui); fill: var(--ink-2); }
 .lab.small { font-size: 11px; fill: var(--ink-3); }
 .lab.big { font-size: 15px; font-weight: 500; }
-.val { font: 600 20px var(--ui); fill: var(--ink); }
-.sub { }
+.val { font: 600 22px var(--ui); fill: var(--ink); }
 svg .sub { font-size: 9px; baseline-shift: -25%; }
+.rays { fill: none; stroke: var(--warm); stroke-width: 1.2; stroke-dasharray: 3 3; }
 
 .controls { background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; align-content: start; }
 .controls h2 { grid-column: 1 / -1; font-size: 15px; }
@@ -70,11 +70,11 @@ svg .sub { font-size: 9px; baseline-shift: -25%; }
 .headline { margin: 0 0 12px; display: grid; gap: 8px; }
 .headline div { border-top: 1px solid var(--grid); padding-top: 8px; }
 .headline dt { font-size: 12px; color: var(--ink-3); font-weight: 500; }
-.headline dd { margin: 0; font-size: 20px; font-weight: 600; }
+.headline dd { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .interval { font-size: 12px; font-weight: 400; color: var(--ink-3); margin-left: 4px; }
 .readings { width: 100%; border-collapse: collapse; font-size: 13px; }
 .readings th { text-align: left; font-weight: 400; color: var(--ink-2); padding: 4px 8px 4px 0; border-top: 1px solid var(--grid); }
-.readings td { text-align: right; padding: 4px 0; border-top: 1px solid var(--grid); font-weight: 500; white-space: nowrap; }
+.readings td { text-align: right; padding: 4px 0; border-top: 1px solid var(--grid); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .note { font-size: 12px; color: var(--warm); margin: 8px 0 0; min-height: 16px; }
 .flag { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 3px; padding: 1px 6px; vertical-align: middle; }
 .flag.bad { background: var(--bad-bg); color: var(--bad); }
@@ -105,7 +105,7 @@ figure { margin: 12px 0; }
 .data th, .data td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--grid); vertical-align: top; }
 .data thead th { font-family: var(--ui); font-size: 12px; color: var(--ink-3); font-weight: 500; border-top: none; }
 .data tbody th { font-weight: 400; font-family: var(--prose); }
-.data td { font-family: var(--ui); }
+.data td { font-family: var(--ui); font-variant-numeric: tabular-nums; }
 .data.compact { font-size: 13px; }
 .data.compact th, .data.compact td { padding: 3px 8px; }
 .eq { font-family: 'Literata', serif; font-style: italic; background: #f5f7f9; padding: 8px 12px; border-radius: 4px; overflow-x: auto; }
@@ -113,6 +113,7 @@ figure { margin: 12px 0; }
 ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
 .refs { padding-left: 24px; font-size: 14px; } .refs li { margin-bottom: 4px; }
 #scenarioList li { margin-bottom: 8px; }
+#scenarioList button { margin-left: 4px; padding: 4px 8px; min-width: 0; }
 .ok-text { color: var(--ok); } .bad-text { color: var(--bad); }
 .foot { margin: 24px; font-size: 12px; color: var(--ink-3); }
 

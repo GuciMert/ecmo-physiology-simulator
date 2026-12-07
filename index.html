@@ -39,7 +39,7 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; 
 .sub { font-size: 15px; color: var(--ink-2); margin: 4px 0 0; }
 .ribbon { grid-area: ribbon; font-size: 12px; color: var(--ink-3); margin: 4px 0 0; }
 .actions { grid-area: actions; display: flex; gap: 8px; align-items: center; }
-button, .button { font: 500 13px/1 var(--ui); color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 8px 12px; cursor: pointer; text-decoration: none; }
+button, .button { font: 500 13px/1 var(--ui); min-width: 72px; text-align: center; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 8px 12px; cursor: pointer; text-decoration: none; }
 button:hover, .button:hover { border-color: var(--ink-3); }
 button:focus-visible, .button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .clock { font-size: 13px; color: var(--ink-2); min-width: 92px; text-align: right; }
@@ -63,9 +63,9 @@ figcaption { font-size: 12px; color: var(--ink-3); margin-top: 4px; }
 .lab { font: 400 12px var(--ui); fill: var(--ink-2); }
 .lab.small { font-size: 11px; fill: var(--ink-3); }
 .lab.big { font-size: 15px; font-weight: 500; }
-.val { font: 600 20px var(--ui); fill: var(--ink); }
-.sub { }
+.val { font: 600 22px var(--ui); fill: var(--ink); }
 svg .sub { font-size: 9px; baseline-shift: -25%; }
+.rays { fill: none; stroke: var(--warm); stroke-width: 1.2; stroke-dasharray: 3 3; }
 
 .controls { background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; align-content: start; }
 .controls h2 { grid-column: 1 / -1; font-size: 15px; }
@@ -85,11 +85,11 @@ svg .sub { font-size: 9px; baseline-shift: -25%; }
 .headline { margin: 0 0 12px; display: grid; gap: 8px; }
 .headline div { border-top: 1px solid var(--grid); padding-top: 8px; }
 .headline dt { font-size: 12px; color: var(--ink-3); font-weight: 500; }
-.headline dd { margin: 0; font-size: 20px; font-weight: 600; }
+.headline dd { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .interval { font-size: 12px; font-weight: 400; color: var(--ink-3); margin-left: 4px; }
 .readings { width: 100%; border-collapse: collapse; font-size: 13px; }
 .readings th { text-align: left; font-weight: 400; color: var(--ink-2); padding: 4px 8px 4px 0; border-top: 1px solid var(--grid); }
-.readings td { text-align: right; padding: 4px 0; border-top: 1px solid var(--grid); font-weight: 500; white-space: nowrap; }
+.readings td { text-align: right; padding: 4px 0; border-top: 1px solid var(--grid); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .note { font-size: 12px; color: var(--warm); margin: 8px 0 0; min-height: 16px; }
 .flag { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 3px; padding: 1px 6px; vertical-align: middle; }
 .flag.bad { background: var(--bad-bg); color: var(--bad); }
@@ -120,7 +120,7 @@ figure { margin: 12px 0; }
 .data th, .data td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--grid); vertical-align: top; }
 .data thead th { font-family: var(--ui); font-size: 12px; color: var(--ink-3); font-weight: 500; border-top: none; }
 .data tbody th { font-weight: 400; font-family: var(--prose); }
-.data td { font-family: var(--ui); }
+.data td { font-family: var(--ui); font-variant-numeric: tabular-nums; }
 .data.compact { font-size: 13px; }
 .data.compact th, .data.compact td { padding: 3px 8px; }
 .eq { font-family: 'Literata', serif; font-style: italic; background: #f5f7f9; padding: 8px 12px; border-radius: 4px; overflow-x: auto; }
@@ -128,6 +128,7 @@ figure { margin: 12px 0; }
 ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
 .refs { padding-left: 24px; font-size: 14px; } .refs li { margin-bottom: 4px; }
 #scenarioList li { margin-bottom: 8px; }
+#scenarioList button { margin-left: 4px; padding: 4px 8px; min-width: 0; }
 .ok-text { color: var(--ok); } .bad-text { color: var(--bad); }
 .foot { margin: 24px; font-size: 12px; color: var(--ink-3); }
 
@@ -166,60 +167,59 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
 <main>
 <section class="first">
   <figure class="circuit" aria-label="Circuit diagram with live readings">
-    <svg id="circuit" viewBox="0 0 560 360" role="img">
-      <title>Neonate, double-lumen cannula, pump, oxygenator with sweep gas, heat exchanger with water bath</title>
+    <svg id="circuit" viewBox="0 0 560 440" role="img">
+      <title>Neonate under a radiant warmer, double-lumen cannula, pump, oxygenator with sweep gas and integrated heat exchanger, water bath</title>
+      <!-- radiant warmer -->
+      <g id="gWarmer">
+        <rect x="40" y="28" width="120" height="8" rx="2" class="box"/>
+        <path d="M60 40 l -6 18 M100 40 l 0 18 M140 40 l 6 18" class="rays"/>
+        <text x="100" y="20" class="lab small" text-anchor="middle">radiant warmer +<tspan id="lblWarmW" class="live"></tspan> W</text>
+      </g>
       <!-- neonate -->
       <g id="gPatient">
-        <ellipse cx="90" cy="200" rx="58" ry="92" class="body"/>
-        <circle cx="90" cy="92" r="30" class="body"/>
-        <text x="90" y="98" class="lab big" text-anchor="middle">T<tspan class="sub">p</tspan></text>
-        <text x="90" y="128" class="val" text-anchor="middle"><tspan id="lblTp" class="live"></tspan> °C</text>
-        <text x="90" y="186" class="lab" text-anchor="middle">S<tspan class="sub">a</tspan> <tspan id="lblSa" class="live"></tspan> %</text>
-        <text x="90" y="206" class="lab" text-anchor="middle">S<tspan class="sub">v</tspan> <tspan id="lblSv" class="live"></tspan> %</text>
-        <text x="90" y="226" class="lab" text-anchor="middle">Hct <tspan id="lblHct" class="live"></tspan> %</text>
-        <text x="90" y="246" class="lab" text-anchor="middle">CO <tspan id="lblCO" class="live"></tspan> mL/min</text>
-        <text x="90" y="310" class="lab small" text-anchor="middle">neonate <tspan id="lblMass" class="live"></tspan> kg</text>
+        <circle cx="100" cy="108" r="28" class="body"/>
+        <ellipse cx="100" cy="228" rx="56" ry="92" class="body"/>
+        <text x="100" y="166" class="lab small" text-anchor="middle">T<tspan class="sub">p</tspan></text>
+        <text x="100" y="192" class="val" text-anchor="middle"><tspan id="lblTp" class="live"></tspan> °C</text>
+        <text x="100" y="222" class="lab" text-anchor="middle">S<tspan class="sub">a</tspan> <tspan id="lblSa" class="live"></tspan> %</text>
+        <text x="100" y="242" class="lab" text-anchor="middle">S<tspan class="sub">v</tspan> <tspan id="lblSv" class="live"></tspan> %</text>
+        <text x="100" y="262" class="lab" text-anchor="middle">Hct <tspan id="lblHct" class="live"></tspan> %</text>
+        <text x="100" y="282" class="lab" text-anchor="middle">CO <tspan id="lblCO" class="live"></tspan> mL/min</text>
+        <text x="100" y="340" class="lab small" text-anchor="middle"><tspan id="lblMass" class="live"></tspan> kg · metabolic +<tspan id="lblMetW" class="live"></tspan> W</text>
       </g>
-      <!-- cannula and lines -->
-      <path d="M118 150 C 160 150, 170 150, 200 150" class="line drain"/>
-      <path d="M118 250 C 160 250, 170 250, 200 250" class="line ret"/>
-      <text x="160" y="142" class="lab small" text-anchor="middle">drainage</text>
-      <text x="160" y="268" class="lab small" text-anchor="middle">return</text>
-      <text x="130" y="200" class="lab small" text-anchor="middle">R <tspan id="lblR" class="live"></tspan> %</text>
+      <!-- lines -->
+      <path d="M152 180 C 190 180, 200 180, 262 180" class="line drain"/>
+      <path d="M152 276 C 190 276, 200 276, 400 276" class="line ret"/>
+      <text x="200" y="170" class="lab small" text-anchor="middle">drainage</text>
+      <text x="200" y="296" class="lab small" text-anchor="middle">return</text>
+      <text x="214" y="232" class="lab small" text-anchor="middle">recirculation <tspan id="lblR" class="live"></tspan> %</text>
       <!-- pump -->
       <g id="gPump">
-        <path d="M200 150 L 250 150" class="line drain"/>
-        <circle cx="275" cy="150" r="24" class="box"/>
-        <path d="M275 150 l 14 -14 M275 150 l -14 -14 M275 150 l 0 20" class="stroke"/>
-        <text x="275" y="112" class="lab small" text-anchor="middle">pump</text>
-        <text x="275" y="196" class="lab small" text-anchor="middle"><tspan id="lblQ" class="live"></tspan> mL/min</text>
-        <path d="M299 150 L 360 150" class="line drain"/>
+        <circle cx="290" cy="180" r="26" class="box"/>
+        <path d="M290 180 l 15 -15 M290 180 l -15 -15 M290 180 l 0 21" class="stroke"/>
+        <text x="290" y="140" class="lab small" text-anchor="middle">pump</text>
+        <text x="290" y="226" class="lab small" text-anchor="middle"><tspan id="lblQ" class="live"></tspan> mL/min</text>
+        <path d="M316 180 L 400 180" class="line drain"/>
       </g>
       <!-- oxygenator with integrated heat exchanger -->
       <g id="gOxy">
-        <rect x="360" y="110" width="110" height="180" rx="8" class="box"/>
-        <text x="415" y="100" class="lab small" text-anchor="middle">oxygenator + heat exchanger</text>
-        <path d="M372 135 h 86 M372 155 h 86 M372 175 h 86 M372 195 h 86 M372 215 h 86 M372 235 h 86" class="fibres"/>
-        <text x="415" y="265" class="lab small" text-anchor="middle">T<tspan class="sub">c</tspan> <tspan id="lblTc" class="live"></tspan> °C</text>
-        <text x="415" y="282" class="lab small" text-anchor="middle">bath <tspan id="lblBath" class="live"></tspan> °C</text>
-        <!-- sweep gas -->
-        <path d="M415 40 L 415 110" class="line gas"/>
-        <text x="415" y="30" class="lab small" text-anchor="middle">sweep gas <tspan id="lblGF" class="live"></tspan> L/min</text>
-        <path d="M470 180 L 520 180" class="line gas"/>
-        <text x="520" y="172" class="lab small" text-anchor="end">gas out</text>
-        <text x="520" y="196" class="lab small" text-anchor="end">−<tspan id="lblGasW" class="live"></tspan> W</text>
-        <!-- water bath -->
-        <path d="M400 290 L 400 330 M430 290 L 430 330" class="line water"/>
-        <rect x="380" y="330" width="70" height="22" rx="4" class="box water"/>
-        <text x="415" y="345" class="lab small" text-anchor="middle">water bath</text>
-        <text x="520" y="150" class="lab small" text-anchor="end">heat in +<tspan id="lblHeW" class="live"></tspan> W</text>
+        <rect x="400" y="120" width="120" height="196" rx="8" class="box"/>
+        <text x="460" y="140" class="lab small" text-anchor="middle">oxygenator + heat exchanger</text>
+        <path d="M412 160 h 96 M412 180 h 96 M412 200 h 96 M412 220 h 96 M412 240 h 96" class="fibres"/>
+        <text x="460" y="270" class="lab small" text-anchor="middle">T<tspan class="sub">c</tspan> <tspan id="lblTc" class="live"></tspan> °C</text>
+        <text x="460" y="290" class="lab small" text-anchor="middle">to the room −<tspan id="lblRoomW" class="live"></tspan> W</text>
+        <path d="M430 48 L 430 120" class="line gas"/>
+        <text x="430" y="40" class="lab small" text-anchor="middle">sweep gas <tspan id="lblGF" class="live"></tspan> L/min</text>
+        <path d="M520 200 L 548 200" class="line gas"/>
+        <text x="548" y="190" class="lab small" text-anchor="end">gas out</text>
+        <text x="548" y="216" class="lab small" text-anchor="end">−<tspan id="lblGasW" class="live"></tspan> W</text>
+        <path d="M440 316 L 440 356 M480 316 L 480 356" class="line water"/>
+        <rect x="412" y="356" width="96" height="26" rx="4" class="box water"/>
+        <text x="460" y="373" class="lab small" text-anchor="middle">water bath <tspan id="lblBath" class="live"></tspan> °C</text>
+        <text x="460" y="404" class="lab small" text-anchor="middle">heat exchanger +<tspan id="lblHeW" class="live"></tspan> W</text>
       </g>
-      <!-- return line back to patient -->
-      <path d="M360 250 L 200 250" class="line ret"/>
-      <!-- room losses -->
-      <text x="280" y="320" class="lab small" text-anchor="middle">to the room −<tspan id="lblRoomW" class="live"></tspan> W · metabolic +<tspan id="lblMetW" class="live"></tspan> W · warmer +<tspan id="lblWarmW" class="live"></tspan> W</text>
     </svg>
-    <figcaption>Live readings from the model at the simulation time shown in the header. Flows are per circuit; powers are instantaneous.</figcaption>
+    <figcaption>Live readings at the simulation time in the header. Blue: drainage (venous), red: return (oxygenated). Powers are instantaneous; the pump, cannula and lines are not to scale.</figcaption>
   </figure>
 
   <form class="controls" id="controls" autocomplete="off">

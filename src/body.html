@@ -82,7 +82,7 @@
     <h2>Inputs</h2>
     <label>Neonate mass <span class="unit">kg</span><input id="massKg" type="text" inputmode="decimal"><input id="massKgR" type="range" min="1" max="6" step="0.1" aria-label="Neonate mass slider"></label>
     <label>Pump flow <span class="unit">mL/kg/min</span><input id="pumpFlowMlPerKgMin" type="text" inputmode="decimal"><input id="pumpFlowMlPerKgMinR" type="range" min="0" max="260" step="5" aria-label="Pump flow slider"></label>
-    <label>Sweep gas : blood flow<input id="gasToBloodRatio" type="text" inputmode="decimal"></label>
+    <label>Sweep : blood <span class="unit">ratio</span><input id="gasToBloodRatio" type="text" inputmode="decimal"></label>
     <label>Room temperature <span class="unit">°C</span><input id="roomC" type="text" inputmode="decimal"><input id="roomCR" type="range" min="18" max="30" step="0.5" aria-label="Room temperature slider"></label>
     <label>Water bath <span class="unit">°C</span><input id="bathC" type="text" inputmode="decimal"><input id="bathCR" type="range" min="30" max="40" step="0.5" aria-label="Water bath slider"></label>
     <label class="check"><input id="heOn" type="checkbox"> Heat exchanger on</label>
@@ -100,7 +100,7 @@
       <option value="0.35">Red cells added (Hct 35 %)</option>
       <option value="0">Crystalloid only</option>
     </select></label>
-    <label>Native lung <span class="unit">fraction saturated, 0–1</span><input id="lungFraction" type="text" inputmode="decimal"></label>
+    <label>Native lung <span class="unit">share, 0–1</span><input id="lungFraction" type="text" inputmode="decimal"></label>
     <p id="inputMsg" class="msg" aria-live="polite"></p>
     <div class="scenarios" id="scenarios"><h3>Scenarios</h3></div>
   </form>

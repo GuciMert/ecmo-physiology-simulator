@@ -54,7 +54,7 @@ button:focus-visible, .button:focus-visible, input:focus-visible, select:focus-v
 /* first screen */
 main { padding: 16px 24px 24px; }
 .first { display: grid; grid-template-columns: minmax(480px, 1.6fr) 300px minmax(300px, 1fr); gap: 16px; align-items: start; }
-.circuit { margin: 0; background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 8px; }
+.circuit { margin: 0; padding: 8px 0; }   /* the diagram and the answer sit on the paper; only the inputs are a surface */
 .circuit svg { width: 100%; height: auto; display: block; }
 figcaption { font-size: 12px; color: var(--ink-3); margin-top: 4px; }
 .body { fill: #f3dcc8; stroke: var(--ink-2); stroke-width: 1.2; transition: fill 600ms var(--ease); }
@@ -89,9 +89,10 @@ svg .sub { font-size: 9px; baseline-shift: -25%; }
 
 .controls { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; align-content: start; }
 .controls h2 { grid-column: 1 / -1; font-size: 15px; }
-.controls label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ink-2); font-weight: 500; }
-.controls label.check { flex-direction: row; align-items: center; gap: 8px; padding-top: 8px; }
-.controls .unit { font-weight: 400; color: var(--ink-3); }
+.controls label { display: grid; grid-template-columns: auto 1fr; gap: 2px 6px; font-size: 13px; color: var(--ink); font-weight: 500; align-items: end; }
+.controls label > input, .controls label > select { grid-column: 1 / -1; }
+.controls label.check { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
+.controls .unit { font-weight: 400; font-size: 12px; color: var(--ink-3); }
 .controls input[type=text], .controls select { font: 400 14px var(--ui); color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 4px 8px; width: 100%; transition: border-color 120ms var(--ease); }
 .controls input[type=range] { width: 100%; margin: 0; height: 12px; accent-color: var(--accent); cursor: pointer; }
 .controls input.invalid { border-color: var(--bad); background: var(--bad-bg); }
@@ -101,15 +102,16 @@ svg .sub { font-size: 9px; baseline-shift: -25%; }
 .scenarios button { text-align: left; font-weight: 400; padding: 6px 8px; }
 .scenarios button.active { border-color: var(--accent); background: var(--flag-bg); }
 
-.answer { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 16px; }
-.lead { font: 400 17px/1.4 var(--prose); margin: 0 0 12px; }
-.headline { margin: 0 0 12px; display: grid; gap: 8px; }
-.headline div { border-top: 1px solid var(--grid); padding-top: 8px; }
+.answer { padding: 8px 0 0 8px; }
+.lead { font: 400 19px/1.4 var(--prose); margin: 0 0 16px; }
+.headline { margin: 0 0 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; border-top: 1px solid var(--rule); padding-top: 8px; }
+.headline div { min-width: 0; }
 .headline dt { font-size: 12px; color: var(--ink-3); font-weight: 500; }
-.headline dd { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.interval { font-size: 12px; font-weight: 400; color: var(--ink-3); margin-left: 4px; }
+.headline dd { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.interval { display: block; font-size: 12px; font-weight: 400; color: var(--ink-3); margin-top: 2px; }
 .readings { width: 100%; border-collapse: collapse; font-size: 13px; }
 .readings th { text-align: left; font-weight: 400; color: var(--ink-2); padding: 4px 8px 4px 0; border-top: 1px solid var(--grid); }
+.readings tr:first-child th, .readings tr:first-child td { border-top: 1px solid var(--rule); }
 .readings td { text-align: right; padding: 4px 0; border-top: 1px solid var(--grid); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .note { font-size: 12px; color: var(--warm); margin: 8px 0 0; min-height: 16px; }
 .flag { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 3px; padding: 1px 6px; vertical-align: middle; }
@@ -265,7 +267,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     <h2>Inputs</h2>
     <label>Neonate mass <span class="unit">kg</span><input id="massKg" type="text" inputmode="decimal"><input id="massKgR" type="range" min="1" max="6" step="0.1" aria-label="Neonate mass slider"></label>
     <label>Pump flow <span class="unit">mL/kg/min</span><input id="pumpFlowMlPerKgMin" type="text" inputmode="decimal"><input id="pumpFlowMlPerKgMinR" type="range" min="0" max="260" step="5" aria-label="Pump flow slider"></label>
-    <label>Sweep gas : blood flow<input id="gasToBloodRatio" type="text" inputmode="decimal"></label>
+    <label>Sweep : blood <span class="unit">ratio</span><input id="gasToBloodRatio" type="text" inputmode="decimal"></label>
     <label>Room temperature <span class="unit">°C</span><input id="roomC" type="text" inputmode="decimal"><input id="roomCR" type="range" min="18" max="30" step="0.5" aria-label="Room temperature slider"></label>
     <label>Water bath <span class="unit">°C</span><input id="bathC" type="text" inputmode="decimal"><input id="bathCR" type="range" min="30" max="40" step="0.5" aria-label="Water bath slider"></label>
     <label class="check"><input id="heOn" type="checkbox"> Heat exchanger on</label>
@@ -283,7 +285,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
       <option value="0.35">Red cells added (Hct 35 %)</option>
       <option value="0">Crystalloid only</option>
     </select></label>
-    <label>Native lung <span class="unit">fraction saturated, 0–1</span><input id="lungFraction" type="text" inputmode="decimal"></label>
+    <label>Native lung <span class="unit">share, 0–1</span><input id="lungFraction" type="text" inputmode="decimal"></label>
     <p id="inputMsg" class="msg" aria-live="polite"></p>
     <div class="scenarios" id="scenarios"><h3>Scenarios</h3></div>
   </form>

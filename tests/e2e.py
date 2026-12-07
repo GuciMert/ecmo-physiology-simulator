@@ -116,6 +116,7 @@ with sync_playwright() as pw:
     page.fill('#bathC', '37'); page.wait_for_timeout(300)
 
     # alternatives name the value actually used, and the limit that binds
+    check(0 < float(page.text_content('#aShortW')) < float(page.text_content('#aWarm')), 'a shorter circuit needs less warmer power (%s of %s W)' % (page.text_content('#aShortW'), page.text_content('#aWarm')))
     check(float(page.text_content('#aShortM')) == 2.5 and float(page.text_content('#aInsulH')) == 6, 'alternatives print the clamped length (%s m) and coefficient (%s)' % (page.text_content('#aShortM'), page.text_content('#aInsulH')))
     page.select_option('#cannula', '0.38'); page.wait_for_timeout(400)
     check('recirculation' in page.text_content('#oNeed'), 'Origen preset: target limited by recirculation (%s)' % page.text_content('#oNeed').strip()[:80])
@@ -144,6 +145,27 @@ with sync_playwright() as pw:
     check('bad' in cls, 'oxygen section flagged when the target is missed (%s)' % cls)
 
     check(not errors, 'still no console errors at the end' + ('' if not errors else ': ' + '; '.join(errors)[:300]))
+
+    # sliders drive the same inputs
+    page.evaluate("(() => { const r = document.getElementById('massKgR'); r.value = '4'; r.dispatchEvent(new Event('input', {bubbles: true})); })()"); page.wait_for_timeout(300)
+    check(page.text_content('#lblMass') == '4.0' and page.input_value('#massKg') == '4', 'mass slider sets the mass to 4 kg (%s, text %s)' % (page.text_content('#lblMass'), page.input_value('#massKg')))
+    page.fill('#massKg', '3'); page.wait_for_timeout(300)
+    check(page.input_value('#massKgR') == '3', 'typing a mass moves its slider (%s)' % page.input_value('#massKgR'))
+
+    # the circuit moves with the pump and stops with it
+    flow = page.evaluate("document.getElementById('circuit').style.getPropertyValue('--flow-s')")
+    check(flow.endswith('s') and 0.3 <= float(flow[:-1]) <= 4, 'flow animation period set from the pump flow (%s)' % flow)
+    page.fill('#pumpFlowMlPerKgMin', '0'); page.wait_for_timeout(300)
+    check('stopped' in page.get_attribute('#circuit', 'class'), 'pump stopped: circuit animation stopped')
+    page.fill('#pumpFlowMlPerKgMin', '120'); page.wait_for_timeout(300)
+    warmer = float(page.evaluate("document.getElementById('circuit').style.getPropertyValue('--warmer')"))
+    check(0 < warmer <= 1, 'lamp intensity follows the warmer power (%.2f)' % warmer)
+    page.evaluate("document.getElementById('s-heat').open = true"); page.wait_for_timeout(300)
+    page.hover('#chartTemp', position={'x': 300, 'y': 100}); page.wait_for_timeout(100)
+    texts = page.locator('#chartTemp .hover text').all_text_contents()
+    check(len(texts) == 3 and any(t.startswith('patient') for t in texts), 'temperature chart reads values under the pointer (%s)' % texts)
+    page.mouse.move(0, 0); page.wait_for_timeout(100)
+    check(page.locator('#chartTemp .hover').count() == 0, 'readout disappears when the pointer leaves')
 
     # a hash that is not a valid selector must not break start-up
     page.goto(URL + '#1'); page.reload(); page.wait_for_timeout(500)

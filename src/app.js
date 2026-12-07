@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var M = window.ECMO, P = M.PARAMS, VERSION = '1.0.0';
+  var M = window.ECMO, P = M.PARAMS, VERSION = '1.1.0';
   var $ = function (id) { return document.getElementById(id); };
   var setText = function (id, s) { var e = $(id); if (e) e.textContent = s; };
   var fmt = function (x, d) { return Number.isFinite(x) ? x.toFixed(d) : '–'; };
@@ -11,11 +11,13 @@
 
   // ---- inputs ----------------------------------------------------------------
   var TEXT = ['massKg', 'pumpFlowMlPerKgMin', 'gasToBloodRatio', 'roomC', 'bathC', 'lungFraction'];
+  var RANGE = ['massKg', 'pumpFlowMlPerKgMin', 'roomC', 'bathC'];   // text inputs that also have a slider, id + 'R'
   var TUBING = { '0.25': { tubingIdInch: 0.25, tubingLengthM: 3.75, oxygenatorPrimeMl: 81, pumpHeadPrimeMl: 32, otherPrimeMl: 20 },
                  '0.1875': { tubingIdInch: 0.1875, tubingLengthM: 2.5, oxygenatorPrimeMl: 38, pumpHeadPrimeMl: 20, otherPrimeMl: 10 } };
   function writeInputs() {
     var p = state.p;
     TEXT.forEach(function (k) { var e = $(k); e.value = String(+p[k].toFixed(4)); e.classList.remove('invalid'); });
+    RANGE.forEach(function (k) { $(k + 'R').value = String(p[k]); });
     $('heOn').checked = p.heOn >= 0.5; $('warmerOn').checked = p.warmerOn >= 0.5;
     $('cannula').value = String(p.recircFraction); if ($('cannula').value === '') $('cannula').value = '0.15';
     $('tubing').value = String(p.tubingIdInch); if ($('tubing').value === '') $('tubing').value = '0.25';
@@ -31,7 +33,11 @@
       return;
     }
     e.classList.remove('invalid'); $('inputMsg').textContent = '';
+    if ($(k + 'R')) $(k + 'R').value = String(v);
     state.p[k] = v; state.scenario = null; recompute();
+  }
+  function onRange(ev) {
+    var k = ev.target.id.slice(0, -1); $(k).value = ev.target.value; onText({ target: $(k) });
   }
   function onOther() {
     var p = state.p;
@@ -71,7 +77,6 @@
     for (var i = 0; i < 60; i++) { var mid = 0.5 * (lo + hi); if (tpAt(mid) < 37) lo = mid; else hi = mid; }
     return 0.5 * (lo + hi);
   }
-  function steadyTp(p, set) { return M.thermalSteady(Object.assign({}, p, set)).Tp; }
 
   function recompute() {
     var p = state.p, rd = M.read(p), si = rd.si, q = si.p;
@@ -87,10 +92,10 @@
     var out = { si: si, q: q, st: st, o: o, pr: pr, cp: cp, need: need, h: h, clamped: rd.clamped };
     // alternatives
     out.bathNeeded = bathFor37(p);
-    out.shortM = Math.max(P.tubingLengthM.min, q.tubingLengthM / 2); out.tpShort = steadyTp(p, { tubingLengthM: out.shortM });
-    out.insulH = Math.max(P.hExtWPerM2K.min, q.hExtWPerM2K / 2); out.tpInsul = steadyTp(p, { hExtWPerM2K: out.insulH });
-    var stGas = M.thermalSteady(Object.assign({}, p, { gasToBloodRatio: q.gasToBloodRatio / 2 }));
-    out.tpGas = stGas.Tp; out.gasGainW = st.W.gas - stGas.W.gas;
+    // With a servo warmer the patient temperature barely moves; the warmer power the alternative saves is the result.
+    out.shortM = Math.max(P.tubingLengthM.min, q.tubingLengthM / 2); out.stShort = M.thermalSteady(Object.assign({}, p, { tubingLengthM: out.shortM }));
+    out.insulH = Math.max(P.hExtWPerM2K.min, q.hExtWPerM2K / 2); out.stInsul = M.thermalSteady(Object.assign({}, p, { hExtWPerM2K: out.insulH }));
+    out.stGas = M.thermalSteady(Object.assign({}, p, { gasToBloodRatio: q.gasToBloodRatio / 2 })); out.gasGainW = st.W.gas - out.stGas.W.gas;
     var both = M.thermalRun(Object.assign({}, p, { heOn: 0, warmerOn: 0 }), { hours: 1, dt: DT, s0: s0 });
     out.coolBoth = both.Tp[0] - both.Tp[both.Tp.length - 1];
     var mf = M.maxFlow(p); out.qMax = mf.QLPerMin; out.qMaxWhy = mf.limit; out.saAtQmax = M.oxygen(Object.assign({}, p, { pumpFlowMlPerKgMin: out.qMax * 1000 / q.massKg })).Sa;
@@ -146,7 +151,9 @@
     setText('wMet', fmt(st.W.met, 1)); setText('wEnv', fmt(st.W.env, 1)); setText('wWarm', fmt(st.W.warmer, 1)); setText('wRoom', fmt(st.W.room, 1));
     setText('wGas', fmt(st.W.gas, 2)); setText('wHe', fmt(st.W.he, 1)); setText('wExch', (st.W.exch >= 0 ? '+' : '−') + fmt(Math.abs(st.W.exch), 1));
     setText('aBath', fmt(out.bathNeeded, 1)); setText('aBathLimit', !Number.isFinite(out.bathNeeded) ? 'no bath setting up to 60 °C reaches 37 °C' : out.bathNeeded > 40 ? 'the needed setting exceeds it' : 'the needed setting is within it');
-    setText('aShortM', fmt(out.shortM, 2)); setText('aShort', fmt(out.tpShort, 1)); setText('aInsulH', fmt(out.insulH, 0)); setText('aInsul', fmt(out.tpInsul, 1)); setText('aGas', fmt(out.tpGas, 1)); setText('aGasW', fmt(out.gasGainW, 2));
+    setText('aShortM', fmt(out.shortM, 2)); setText('aShort', fmt(out.stShort.Tp, 1)); setText('aShortW', fmt(out.stShort.W.warmer, 1));
+    setText('aInsulH', fmt(out.insulH, 0)); setText('aInsul', fmt(out.stInsul.Tp, 1)); setText('aInsulW', fmt(out.stInsul.W.warmer, 1));
+    setText('aGas', fmt(out.stGas.Tp, 1)); setText('aGasWarm', fmt(out.stGas.W.warmer, 1)); setText('aGasW', fmt(out.gasGainW, 2));
     setText('aWarm', fmt(st.W.warmer, 1)); setText('aWarmMax', fmt(q.warmerMaxW, 0)); setText('aWarmCool', fmt(out.coolBoth, 1));
     // oxygen
     setText('sOxR', pct(o.R, 0)); setText('sOxQeff', fmt(o.Qeff * 1000, 0)); setText('sOxSa', pct(o.Sa));
@@ -230,10 +237,11 @@
     svg.appendChild(el('text', { x: 12, y: (T + H - B) / 2, 'text-anchor': 'middle', transform: 'rotate(-90 12 ' + (T + H - B) / 2 + ')' }, spec.y.label));
     (spec.hlines || []).forEach(function (h) { svg.appendChild(el('line', { x1: L, x2: W - R, y1: sy(h.y), y2: sy(h.y), 'class': 'target' })); svg.appendChild(el('text', { x: W - R - 4, y: sy(h.y) - 4, 'text-anchor': 'end' }, h.label)); });
     (spec.vlines || []).forEach(function (v) { if (v.x < spec.x.min || v.x > spec.x.max) return; svg.appendChild(el('line', { x1: sx(v.x), x2: sx(v.x), y1: T, y2: H - B, 'class': v.cls || 'target' })); svg.appendChild(el('text', { x: sx(v.x) + 4, y: T + 12 }, v.label)); });
-    spec.series.forEach(function (s, i) {
+    spec.series.forEach(function (s) {
       var d = s.pts.filter(function (p) { return Number.isFinite(p[1]); }).map(function (p, j) { return (j ? 'L' : 'M') + sx(p[0]).toFixed(1) + ' ' + sy(Math.max(spec.y.min, Math.min(spec.y.max, p[1]))).toFixed(1); }).join(' ');
-      svg.appendChild(el('path', { d: d, 'class': 'series', stroke: s.color, 'stroke-width': s.width || 2 }));
+      svg.appendChild(el('path', { d: d, 'class': 'series' + (svg.drawn ? '' : ' draw'), stroke: s.color, 'stroke-width': s.width || 2 }));
     });
+    svg.drawn = true;
     var lx = L + 8;
     spec.series.forEach(function (s) {
       if (!s.label) return;
@@ -242,7 +250,29 @@
       lx += 20 + s.label.length * 6.2 + 16;
     });
     (spec.markers || []).forEach(function (m) { if (m.x < spec.x.min || m.x > spec.x.max) return; svg.appendChild(el('circle', { cx: sx(m.x), cy: sy(m.y), r: 4, 'class': 'marker' })); svg.appendChild(el('text', { x: sx(m.x) + 8, y: sy(m.y) + 4 }, m.label)); });
-    return { sx: sx, sy: sy, T: T, H: H, B: B };
+    svg.spec = spec; svg.scale = { sx: sx, sy: sy, L: L, W: W, R: R, T: T, H: H, B: B };
+    if (!svg.hoverWired) { svg.hoverWired = true; svg.addEventListener('mousemove', chartHover); svg.addEventListener('mouseleave', chartHover); }
+    return svg.scale;
+  }
+  // Readout under the pointer: a vertical line and, per series, the value at the nearest x.
+  function chartHover(ev) {
+    var svg = ev.currentTarget, spec = svg.spec, sc = svg.scale, old = svg.querySelector('.hover');
+    if (old) svg.removeChild(old);
+    if (ev.type === 'mouseleave') return;
+    var box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) * sc.W / box.width;
+    var x = spec.x.min + (px - sc.L) / (sc.W - sc.L - sc.R) * (spec.x.max - spec.x.min);
+    if (x < spec.x.min || x > spec.x.max) return;
+    var g = el('g', { 'class': 'hover' });
+    g.appendChild(el('line', { x1: sc.sx(x), x2: sc.sx(x), y1: sc.T, y2: sc.H - sc.B }));
+    var right = sc.sx(x) > (sc.L + sc.W - sc.R) / 2;
+    spec.series.forEach(function (s) {
+      var best = null; s.pts.forEach(function (p) { if (Number.isFinite(p[1]) && (!best || Math.abs(p[0] - x) < Math.abs(best[0] - x))) best = p; });
+      if (!best) return;
+      g.appendChild(el('circle', { cx: sc.sx(best[0]), cy: sc.sy(best[1]), r: 3, stroke: s.color }));
+      g.appendChild(el('text', { x: sc.sx(x) + (right ? -8 : 8), y: sc.sy(best[1]) - 6, 'text-anchor': right ? 'end' : 'start' }, (s.label ? s.label + ' ' : '') + fmt(best[1], 1)));
+    });
+    g.appendChild(el('text', { x: sc.sx(x) + (right ? -8 : 8), y: sc.H - sc.B - 6, 'text-anchor': right ? 'end' : 'start' }, fmt(x, spec.x.max - spec.x.min > 100 ? 0 : 1)));
+    svg.appendChild(g);
   }
   var tempScale = null;
   function drawTempChart() {
@@ -284,6 +314,13 @@
     setText('lblTp', fmt(r.Tp[i], 1)); setText('lblTc', fmt(r.Tc[i], 1));
     setText('lblGasW', fmt(w.gas, 1)); setText('lblHeW', fmt(w.he, 1)); setText('lblRoomW', fmt(w.room, 1)); setText('lblMetW', fmt(w.met, 1)); setText('lblWarmW', fmt(w.warmer, 1));
     var c = $('tempCursor'); if (c && tempScale) { var x = tempScale.sx(r.t[i] / 60); c.setAttribute('x1', x); c.setAttribute('x2', x); }
+    var q = state.out.q, svg = $('circuit'), QmL = state.out.si.Q * 6e7;
+    svg.classList.toggle('stopped', QmL <= 0); svg.classList.toggle('no-gas', state.out.si.GF <= 0);
+    svg.style.setProperty('--flow-s', QmL > 0 ? Math.min(4, Math.max(0.3, 0.8 * 360 / QmL)).toFixed(2) + 's' : '1s');
+    svg.style.setProperty('--warmer', (w.warmer / q.warmerMaxW).toFixed(2));
+    var k = Math.min(1, Math.max(0, (r.Tp[i] - 30) / 7)), warm = [243, 220, 200], cold = [221, 226, 234];
+    var skin = 'rgb(' + warm.map(function (v, j) { return Math.round(cold[j] + (v - cold[j]) * k); }).join(',') + ')';
+    Array.prototype.forEach.call(svg.querySelectorAll('.body'), function (e) { e.style.fill = skin; });
   }
   var lastFrame = null;
   function frame(now) {
@@ -308,6 +345,7 @@
   function init() {
     buildScenarios(); renderStatic(); writeInputs();
     TEXT.forEach(function (k) { $(k).addEventListener('input', onText); });
+    RANGE.forEach(function (k) { $(k + 'R').addEventListener('input', onRange); });
     ['heOn', 'warmerOn', 'cannula', 'tubing', 'prime'].forEach(function (k) { $(k).addEventListener('change', onOther); });
     $('btnPause').addEventListener('click', function () { state.paused = !state.paused; $('btnPause').textContent = state.paused ? 'Resume' : 'Pause'; });
     $('btnReset').addEventListener('click', function () { state.t = 0; state.paused = false; $('btnPause').textContent = 'Pause'; updateLive(); });

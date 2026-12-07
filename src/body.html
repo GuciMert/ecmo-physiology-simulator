@@ -19,7 +19,13 @@
     <svg id="circuit" viewBox="0 0 560 440" role="img">
       <title>Neonate under a radiant warmer, double-lumen cannula, pump, oxygenator with sweep gas and integrated heat exchanger, water bath</title>
       <!-- radiant warmer -->
+      <defs>
+        <radialGradient id="lampLight" cx="0.5" cy="0" r="0.9">
+          <stop offset="0" stop-color="#f0b482"/><stop offset="1" stop-color="#f0b482" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
       <g id="gWarmer">
+        <path class="lamp" d="M44 36 L 156 36 L 220 330 L -20 330 Z" fill="url(#lampLight)"/>
         <rect x="40" y="28" width="120" height="8" rx="2" class="box"/>
         <path d="M60 40 l -6 18 M100 40 l 0 18 M140 40 l 6 18" class="rays"/>
         <text x="100" y="20" class="lab small" text-anchor="middle">radiant warmer +<tspan id="lblWarmW" class="live"></tspan> W</text>
@@ -53,15 +59,15 @@
       <!-- oxygenator with integrated heat exchanger -->
       <g id="gOxy">
         <rect x="400" y="120" width="120" height="196" rx="8" class="box"/>
-        <text x="460" y="140" class="lab small" text-anchor="middle">oxygenator + heat exchanger</text>
-        <path d="M412 160 h 96 M412 180 h 96 M412 200 h 96 M412 220 h 96 M412 240 h 96" class="fibres"/>
+        <text x="460" y="140" class="lab small" text-anchor="middle">oxygenator</text>
+        <text x="460" y="154" class="lab small" text-anchor="middle">with heat exchanger</text>
+        <path d="M412 172 h 96 M412 188 h 96 M412 204 h 96 M412 220 h 96 M412 236 h 96" class="fibres"/>
         <text x="460" y="270" class="lab small" text-anchor="middle">T<tspan class="sub">c</tspan> <tspan id="lblTc" class="live"></tspan> °C</text>
         <text x="460" y="290" class="lab small" text-anchor="middle">to the room −<tspan id="lblRoomW" class="live"></tspan> W</text>
-        <path d="M430 48 L 430 120" class="line gas"/>
-        <text x="430" y="40" class="lab small" text-anchor="middle">sweep gas <tspan id="lblGF" class="live"></tspan> L/min</text>
-        <path d="M520 200 L 548 200" class="line gas"/>
-        <text x="548" y="190" class="lab small" text-anchor="end">gas out</text>
-        <text x="548" y="216" class="lab small" text-anchor="end">−<tspan id="lblGasW" class="live"></tspan> W</text>
+        <path d="M420 48 L 420 120" class="line gas"/>
+        <text x="420" y="40" class="lab small" text-anchor="middle">sweep gas <tspan id="lblGF" class="live"></tspan> L/min</text>
+        <path d="M500 120 L 500 78" class="line gas"/>
+        <text x="500" y="70" class="lab small" text-anchor="middle">gas out −<tspan id="lblGasW" class="live"></tspan> W</text>
         <path d="M440 316 L 440 356 M480 316 L 480 356" class="line water"/>
         <rect x="412" y="356" width="96" height="26" rx="4" class="box water"/>
         <text x="460" y="373" class="lab small" text-anchor="middle">water bath <tspan id="lblBath" class="live"></tspan> °C</text>
@@ -73,11 +79,11 @@
 
   <form class="controls" id="controls" autocomplete="off">
     <h2>Inputs</h2>
-    <label>Neonate mass <span class="unit">kg</span><input id="massKg" type="text" inputmode="decimal"></label>
-    <label>Pump flow <span class="unit">mL/kg/min</span><input id="pumpFlowMlPerKgMin" type="text" inputmode="decimal"></label>
+    <label>Neonate mass <span class="unit">kg</span><input id="massKg" type="text" inputmode="decimal"><input id="massKgR" type="range" min="1" max="6" step="0.1" aria-label="Neonate mass slider"></label>
+    <label>Pump flow <span class="unit">mL/kg/min</span><input id="pumpFlowMlPerKgMin" type="text" inputmode="decimal"><input id="pumpFlowMlPerKgMinR" type="range" min="0" max="260" step="5" aria-label="Pump flow slider"></label>
     <label>Sweep gas : blood flow<input id="gasToBloodRatio" type="text" inputmode="decimal"></label>
-    <label>Room temperature <span class="unit">°C</span><input id="roomC" type="text" inputmode="decimal"></label>
-    <label>Water bath <span class="unit">°C</span><input id="bathC" type="text" inputmode="decimal"></label>
+    <label>Room temperature <span class="unit">°C</span><input id="roomC" type="text" inputmode="decimal"><input id="roomCR" type="range" min="18" max="30" step="0.5" aria-label="Room temperature slider"></label>
+    <label>Water bath <span class="unit">°C</span><input id="bathC" type="text" inputmode="decimal"><input id="bathCR" type="range" min="30" max="40" step="0.5" aria-label="Water bath slider"></label>
     <label class="check"><input id="heOn" type="checkbox"> Heat exchanger on</label>
     <label class="check"><input id="warmerOn" type="checkbox"> Radiant warmer (servo)</label>
     <label>Cannula<select id="cannula">
@@ -173,9 +179,9 @@
       <thead><tr><th>Alternative</th><th>Result</th><th>Limit</th></tr></thead>
       <tbody>
         <tr><th>Raise the water bath until the patient holds 37 °C</th><td>Bath needed: <span id="aBath" class="live"></span> °C</td><td>ELSO keeps the bath below 40 °C; <span id="aBathLimit" class="live"></span></td></tr>
-        <tr><th>Shorten the tubing to <span id="aShortM" class="live"></span> m</th><td>Patient settles at <span id="aShort" class="live"></span> °C</td><td>Cannula and pump positions fix a minimum length; connectors and a bridge add volume back</td></tr>
-        <tr><th>Insulate the circuit (outer coefficient <span id="aInsulH" class="live"></span> W/(m²·K))</th><td>Patient settles at <span id="aInsul" class="live"></span> °C</td><td>Insulation hides clots and kinks from inspection (ELSO IV.A.5c asks for the whole circuit to be looked over)</td></tr>
-        <tr><th>Reduce the sweep gas to half</th><td>Patient settles at <span id="aGas" class="live"></span> °C</td><td>Sweep gas sets CO₂ clearance (ELSO IV.A.3); the thermal gain is <span id="aGasW" class="live"></span> W</td></tr>
+        <tr><th>Shorten the tubing to <span id="aShortM" class="live"></span> m</th><td>Patient at <span id="aShort" class="live"></span> °C, warmer <span id="aShortW" class="live"></span> W</td><td>Cannula and pump positions fix a minimum length; connectors and a bridge add volume back</td></tr>
+        <tr><th>Insulate the circuit (outer coefficient <span id="aInsulH" class="live"></span> W/(m²·K))</th><td>Patient at <span id="aInsul" class="live"></span> °C, warmer <span id="aInsulW" class="live"></span> W</td><td>Insulation hides clots and kinks from inspection (ELSO IV.A.5c asks for the whole circuit to be looked over)</td></tr>
+        <tr><th>Reduce the sweep gas to half</th><td>Patient at <span id="aGas" class="live"></span> °C, warmer <span id="aGasWarm" class="live"></span> W</td><td>Sweep gas sets CO₂ clearance (ELSO IV.A.3); the thermal gain is <span id="aGasW" class="live"></span> W</td></tr>
         <tr><th>Rely on the radiant warmer</th><td>Warmer supplies <span id="aWarm" class="live"></span> W of its <span id="aWarmMax" class="live"></span> W</td><td>A servo warmer hides the circuit's loss; if it fails with the bath (power failure) the cooling rate is <span id="aWarmCool" class="live"></span> K/h</td></tr>
       </tbody>
     </table>

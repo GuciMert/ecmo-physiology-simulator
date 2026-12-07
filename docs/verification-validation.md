@@ -29,7 +29,7 @@ Decision consequence: no decision about a patient or a device depends on the mod
 
 ## 5. Credibility factors and achieved levels
 
-- *Software quality assurance*: one engine file, no dependencies, every function exercised by a test; browser checks (38) on the built page in Chrome; the published `index.html` is byte-identical to the tested one (SHA-256 in `tests/validation.json`).
+- *Software quality assurance*: one engine file, no dependencies, every function exercised by a test; browser checks (46) on the built page in Chrome; the published `index.html` is byte-identical to the tested one (SHA-256 in `tests/validation.json`).
 - *Numerical code verification*: analytical solutions and an independent implementation, as above.
 - *Model form*: documented with assumptions and their consequences (`docs/model-assumptions.md`).
 - *Model inputs*: registry with ranges and status; estimates sampled in the uncertainty analysis.

@@ -7,7 +7,7 @@ const REQUIRED = ['massKg', 'bloodVolumeMlPerKg', 'cardiacOutputMlPerKgMin', 'vo
   'tubingIdInch', 'tubingLengthM', 'tubingWallM', 'oxygenatorPrimeMl', 'oxygenatorAreaM2', 'pumpHeadPrimeMl',
   'pumpHeadAreaM2', 'heatExchangerPrimeMl', 'otherPrimeMl', 'hExtWPerM2K', 'heOn', 'heEffectiveness', 'bathC',
   'primeC', 'primeHct', 'ratedFlowLPerMin', 'outletSat', 'outletPo2MmHg', 'oxygenatorDropMmHgPerLPerMin',
-  'satTarget', 'recircFraction', 'recircQrefLPerMin', 'cannulaFlowAt100MmHgLPerMin',
+  'satTarget', 'recircFraction', 'recircQrefLPerMin', 'cannulaFlowAt100MmHgLPerMin', 'cannulaMaxFlowLPerMin',
   'returnFlowAt100MmHgLPerMin', 'suctionLimitMmHg', 'outletLimitMmHg', 'rapMmHg', 'bloodRhoKgPerM3',
   'bloodCpJPerKgK', 'gasRhoKgPerM3', 'gasCpJPerKgK', 'latentHeatJPerKg', 'pvcKWPerMK',
   'adultTubingIdInch', 'adultTubingWallM', 'adultTubingLengthM', 'adultOxygenatorAreaM2',

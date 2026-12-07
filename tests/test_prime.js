@@ -49,6 +49,15 @@ T.test('flow_for_target', () => {
   T.ok(g.limit === 'drainage', 'limit is drainage (got ' + g.limit + ', reachable ' + g.reachable + ')');
 });
 
+T.test('cannula_range', () => {
+  const p = M.defaults();
+  T.ok(M.circuitPressures(p, 0.8).overCannulaRange === true, '0.8 L/min is beyond the measured 13 Fr range');
+  T.ok(M.circuitPressures(p, 0.36).overCannulaRange === false, '0.36 L/min is within it');
+  p.recircFraction = 0.42;
+  const f = M.flowForTarget(p, 0.95);
+  T.ok(f.limit === 'cannula', 'unreachable target is limited by the cannula flow range (got ' + f.limit + ' at ' + f.QLPerMin.toFixed(2) + ' L/min)');
+});
+
 T.test('oxygen_uses_prime', () => {
   const p = M.defaults();
   const o = M.oxygen(p);

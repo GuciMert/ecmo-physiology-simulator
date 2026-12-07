@@ -31,6 +31,21 @@ T.test('two_node_steady', () => {
   T.close(r.Tc[r.Tc.length - 1], s.Tc, 1e-4, 'C circuit after 12 h vs steady');
 });
 
+T.test('steady_sweep', () => {
+  // The warmer controller has kinks at 36 and 37 C; the steady-state solver must converge across them.
+  let worst = 0;
+  for (let b = 30; b <= 40; b += 0.5) for (const w of [0, 1]) {
+    const p = M.defaults(); p.bathC = b; p.warmerOn = w;
+    const s = M.thermalSteady(p);
+    const r = M.thermalRates({ Tp: s.Tp, Tc: s.Tc }, p);
+    worst = Math.max(worst, Math.abs(r.dTp) + Math.abs(r.dTc));
+  }
+  T.close(worst, 0, 1e-9, 'K/s worst residual over bath 30-40 C, warmer on and off');
+  const p = M.defaults(); p.bathC = 39;
+  const s = M.thermalSteady(p), run = M.thermalRun(p, { hours: 12, dt: 2 });
+  T.close(s.Tp, run.Tp[run.Tp.length - 1], 1e-3, 'C steady vs 12 h run at bath 39');
+});
+
 T.test('energy_conservation', () => {
   const p = M.defaults(); p.heOn = 0;
   const si = M.read(p).si;

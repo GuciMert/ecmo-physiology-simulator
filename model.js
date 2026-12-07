@@ -130,14 +130,17 @@
     return out;
   }
 
-  // Newton on the two rates with a numeric Jacobian.
+  // Newton on the two rates with a numeric Jacobian and backtracking; the
+  // warmer controller has kinks, so a failed Newton falls back to integrating
+  // the transient until the rates vanish.
   function thermalSteady(p) {
-    var si = read(p).si;
-    var x = [37, si.bathC];
-    for (var it = 0; it < 50; it++) {
-      var f = thermalRates({ Tp: x[0], Tc: x[1] }, si), F = [f.dTp, f.dTc];
-      if (Math.abs(F[0]) + Math.abs(F[1]) < 1e-14) break;
-      var e = 1e-4, J = [[0, 0], [0, 0]];
+    var si = p.isSI ? p : read(p).si;
+    var norm = function (x) { var f = thermalRates({ Tp: x[0], Tc: x[1] }, si); return Math.abs(f.dTp) + Math.abs(f.dTc); };
+    var x = [37, si.bathC], best = x.slice(), bestN = norm(x);
+    for (var it = 0; it < 60; it++) {
+      var f = thermalRates({ Tp: x[0], Tc: x[1] }, si), F = [f.dTp, f.dTc], n0 = Math.abs(F[0]) + Math.abs(F[1]);
+      if (n0 < 1e-13) break;
+      var e = 1e-5, J = [[0, 0], [0, 0]];
       for (var j = 0; j < 2; j++) {
         var y = x.slice(); y[j] += e;
         var g = thermalRates({ Tp: y[0], Tc: y[1] }, si);
@@ -146,11 +149,22 @@
       var det = J[0][0] * J[1][1] - J[0][1] * J[1][0];
       if (!det) break;
       var dx0 = (F[0] * J[1][1] - F[1] * J[0][1]) / det, dx1 = (J[0][0] * F[1] - J[1][0] * F[0]) / det;
-      x[0] -= dx0; x[1] -= dx1;
-      if (Math.abs(dx0) + Math.abs(dx1) < 1e-10) break;
+      var lam = 1, moved = false;
+      for (var k = 0; k < 30; k++) {
+        var cand = [x[0] - lam * dx0, x[1] - lam * dx1];
+        if (norm(cand) < n0) { x = cand; moved = true; break; }
+        lam *= 0.5;
+      }
+      if (!moved) break;
+      if (norm(x) < bestN) { best = x.slice(); bestN = norm(x); }
     }
-    var r = thermalRates({ Tp: x[0], Tc: x[1] }, si);
-    return { Tp: x[0], Tc: x[1], W: r.W };
+    if (bestN > 1e-10) {                       // fall back: integrate to rest
+      var s = { Tp: best[0], Tc: best[1] }, dt = 2;
+      for (var t = 0; t < 48 * 3600; t += dt) { s = thermalStep(s, si, dt); }
+      best = [s.Tp, s.Tc];
+    }
+    var r = thermalRates({ Tp: best[0], Tc: best[1] }, si);
+    return { Tp: best[0], Tc: best[1], W: r.W };
   }
 
   // Mojoli et al. 2015, experiment A: circuit only, held at Tset by the heat
@@ -260,13 +274,14 @@
     var drain = q.rapMmHg - (100 * QLPerMin / q.cannulaFlowAt100MmHgLPerMin + rt * QLPerMin);
     var ret = 100 * QLPerMin / q.returnFlowAt100MmHgLPerMin + rt * QLPerMin + q.oxygenatorDropMmHgPerLPerMin * QLPerMin;
     return { drainMmHg: drain, returnMmHg: ret, tubingDropMmHg: 2 * rt * QLPerMin,
-      overSuction: drain < q.suctionLimitMmHg, overOutlet: ret > q.outletLimitMmHg };
+      overSuction: drain < q.suctionLimitMmHg, overOutlet: ret > q.outletLimitMmHg, overCannulaRange: QLPerMin > q.cannulaMaxFlowLPerMin };
   }
   function flowForTarget(p, target) {
     var base = p.isSI ? p.p : p, q0 = read(base).si.p, qmax = 5 * q0.pumpFlowMlPerKgMin * q0.massKg / 1000;
     for (var Q = 0; Q <= qmax + 1e-9; Q += 0.01) {
       var q = Object.assign({}, base, { pumpFlowMlPerKgMin: Q * 1000 / q0.massKg });
       var o = oxygen(q), c = circuitPressures(q, Q);
+      if (c.overCannulaRange) return { QLPerMin: Q, reachable: false, limit: 'cannula' };
       if (c.overSuction) return { QLPerMin: Q, reachable: false, limit: 'drainage' };
       if (c.overOutlet) return { QLPerMin: Q, reachable: false, limit: 'return' };
       if (o.Sa >= target - 1e-9) return { QLPerMin: Q, reachable: true, limit: 'none' };
@@ -362,6 +377,12 @@
     row('single_node', 'Patient alone, 1 h: RK4 against the exponential solution', r1.Tp[r1.Tp.length - 1], exact, 1e-6 * exact, '°C');
     var st = thermalSteady(p), rs = thermalRates({ Tp: st.Tp, Tc: st.Tc }, p);
     row('steady_residual', 'Two-node steady state: residual of both rates', Math.abs(rs.dTp) + Math.abs(rs.dTc), 0, 1e-9, 'K/s, Newton');
+    var worst = 0;
+    for (var bb = 30; bb <= 40; bb += 1) [0, 1].forEach(function (w) {
+      var qq = Object.assign({}, p, { bathC: bb, warmerOn: w }), ss = thermalSteady(qq), rr = thermalRates({ Tp: ss.Tp, Tc: ss.Tc }, qq);
+      worst = Math.max(worst, Math.abs(rr.dTp) + Math.abs(rr.dTc));
+    });
+    row('steady_sweep', 'Steady-state solver converges across the warmer controller\'s kinks', worst, 0, 1e-9, 'K/s worst residual, bath 30–40 °C, warmer on and off');
     var r12 = thermalRun(p, { hours: 12, dt: 2 });
     row('run_vs_steady', 'Transient after 12 h reaches the steady state', r12.Tp[r12.Tp.length - 1], st.Tp, 1e-4, '°C patient');
     var qo = Object.assign({}, p, { heOn: 0 }), so = read(qo).si, r2 = thermalRun(qo, { hours: 2, dt: 1 }), integ = 0;

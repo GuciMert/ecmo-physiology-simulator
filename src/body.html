@@ -1,0 +1,354 @@
+<header class="top">
+  <div class="title">
+    <h1>Neonatal ECMO Simulator</h1>
+    <p class="sub">Heat, recirculation and prime in a 3 kg neonate on venovenous ECMO: one scale problem, three consequences.</p>
+  </div>
+  <p class="ribbon">A mathematical model of an idealised circuit and patient, not a basis for clinical decisions.</p>
+  <div class="actions">
+    <button id="btnPause" type="button">Pause</button>
+    <button id="btnReset" type="button">Reset simulation</button>
+    <button id="btnDefaults" type="button">Restore default values</button>
+    <a id="btnCsv" class="button" href="#" download="neonatal-ecmo-run.csv">Export CSV</a>
+    <span class="clock">t = <span id="lblT" class="live"></span></span>
+  </div>
+</header>
+
+<main>
+<section class="first">
+  <figure class="circuit" aria-label="Circuit diagram with live readings">
+    <svg id="circuit" viewBox="0 0 560 360" role="img">
+      <title>Neonate, double-lumen cannula, pump, oxygenator with sweep gas, heat exchanger with water bath</title>
+      <!-- neonate -->
+      <g id="gPatient">
+        <ellipse cx="90" cy="200" rx="58" ry="92" class="body"/>
+        <circle cx="90" cy="92" r="30" class="body"/>
+        <text x="90" y="98" class="lab big" text-anchor="middle">T<tspan class="sub">p</tspan></text>
+        <text x="90" y="128" class="val" text-anchor="middle"><tspan id="lblTp" class="live"></tspan> °C</text>
+        <text x="90" y="186" class="lab" text-anchor="middle">S<tspan class="sub">a</tspan> <tspan id="lblSa" class="live"></tspan> %</text>
+        <text x="90" y="206" class="lab" text-anchor="middle">S<tspan class="sub">v</tspan> <tspan id="lblSv" class="live"></tspan> %</text>
+        <text x="90" y="226" class="lab" text-anchor="middle">Hct <tspan id="lblHct" class="live"></tspan> %</text>
+        <text x="90" y="246" class="lab" text-anchor="middle">CO <tspan id="lblCO" class="live"></tspan> mL/min</text>
+        <text x="90" y="310" class="lab small" text-anchor="middle">neonate <tspan id="lblMass" class="live"></tspan> kg</text>
+      </g>
+      <!-- cannula and lines -->
+      <path d="M118 150 C 160 150, 170 150, 200 150" class="line drain"/>
+      <path d="M118 250 C 160 250, 170 250, 200 250" class="line ret"/>
+      <text x="160" y="142" class="lab small" text-anchor="middle">drainage</text>
+      <text x="160" y="268" class="lab small" text-anchor="middle">return</text>
+      <text x="130" y="200" class="lab small" text-anchor="middle">R <tspan id="lblR" class="live"></tspan> %</text>
+      <!-- pump -->
+      <g id="gPump">
+        <path d="M200 150 L 250 150" class="line drain"/>
+        <circle cx="275" cy="150" r="24" class="box"/>
+        <path d="M275 150 l 14 -14 M275 150 l -14 -14 M275 150 l 0 20" class="stroke"/>
+        <text x="275" y="112" class="lab small" text-anchor="middle">pump</text>
+        <text x="275" y="196" class="lab small" text-anchor="middle"><tspan id="lblQ" class="live"></tspan> mL/min</text>
+        <path d="M299 150 L 360 150" class="line drain"/>
+      </g>
+      <!-- oxygenator with integrated heat exchanger -->
+      <g id="gOxy">
+        <rect x="360" y="110" width="110" height="180" rx="8" class="box"/>
+        <text x="415" y="100" class="lab small" text-anchor="middle">oxygenator + heat exchanger</text>
+        <path d="M372 135 h 86 M372 155 h 86 M372 175 h 86 M372 195 h 86 M372 215 h 86 M372 235 h 86" class="fibres"/>
+        <text x="415" y="265" class="lab small" text-anchor="middle">T<tspan class="sub">c</tspan> <tspan id="lblTc" class="live"></tspan> °C</text>
+        <text x="415" y="282" class="lab small" text-anchor="middle">bath <tspan id="lblBath" class="live"></tspan> °C</text>
+        <!-- sweep gas -->
+        <path d="M415 40 L 415 110" class="line gas"/>
+        <text x="415" y="30" class="lab small" text-anchor="middle">sweep gas <tspan id="lblGF" class="live"></tspan> L/min</text>
+        <path d="M470 180 L 520 180" class="line gas"/>
+        <text x="520" y="172" class="lab small" text-anchor="end">gas out</text>
+        <text x="520" y="196" class="lab small" text-anchor="end">−<tspan id="lblGasW" class="live"></tspan> W</text>
+        <!-- water bath -->
+        <path d="M400 290 L 400 330 M430 290 L 430 330" class="line water"/>
+        <rect x="380" y="330" width="70" height="22" rx="4" class="box water"/>
+        <text x="415" y="345" class="lab small" text-anchor="middle">water bath</text>
+        <text x="520" y="150" class="lab small" text-anchor="end">heat in +<tspan id="lblHeW" class="live"></tspan> W</text>
+      </g>
+      <!-- return line back to patient -->
+      <path d="M360 250 L 200 250" class="line ret"/>
+      <!-- room losses -->
+      <text x="280" y="320" class="lab small" text-anchor="middle">to the room −<tspan id="lblRoomW" class="live"></tspan> W · metabolic +<tspan id="lblMetW" class="live"></tspan> W · warmer +<tspan id="lblWarmW" class="live"></tspan> W</text>
+    </svg>
+    <figcaption>Live readings from the model at the simulation time shown in the header. Flows are per circuit; powers are instantaneous.</figcaption>
+  </figure>
+
+  <form class="controls" id="controls" autocomplete="off">
+    <h2>Inputs</h2>
+    <label>Neonate mass <span class="unit">kg</span><input id="massKg" type="text" inputmode="decimal"></label>
+    <label>Pump flow <span class="unit">mL/kg/min</span><input id="pumpFlowMlPerKgMin" type="text" inputmode="decimal"></label>
+    <label>Sweep gas : blood flow<input id="gasToBloodRatio" type="text" inputmode="decimal"></label>
+    <label>Room temperature <span class="unit">°C</span><input id="roomC" type="text" inputmode="decimal"></label>
+    <label>Water bath <span class="unit">°C</span><input id="bathC" type="text" inputmode="decimal"></label>
+    <label class="check"><input id="heOn" type="checkbox"> Heat exchanger on</label>
+    <label class="check"><input id="warmerOn" type="checkbox"> Radiant warmer (servo)</label>
+    <label>Cannula<select id="cannula">
+      <option value="0.15">Avalon 13 Fr, correct position (R 15 %)</option>
+      <option value="0.38">Origen 13 Fr, correct position (R 38 %)</option>
+      <option value="0.42">Origen 13 Fr, malpositioned (R 42 %)</option>
+    </select></label>
+    <label>Tubing<select id="tubing">
+      <option value="0.25">¼″, 3.75 m</option>
+      <option value="0.1875">3/16″, 2.5 m (low-prime set)</option>
+    </select></label>
+    <label>Prime<select id="prime">
+      <option value="0.35">Red cells added (Hct 35 %)</option>
+      <option value="0">Crystalloid only</option>
+    </select></label>
+    <label>Native lung <span class="unit">fraction saturated, 0–1</span><input id="lungFraction" type="text" inputmode="decimal"></label>
+    <p id="inputMsg" class="msg" aria-live="polite"></p>
+    <div class="scenarios" id="scenarios"><h3>Scenarios</h3></div>
+  </form>
+
+  <aside class="answer">
+    <p class="lead" id="leadSentence"></p>
+    <dl class="headline">
+      <div><dt>Cooling if the heat exchanger stops</dt><dd><span id="hCool" class="live"></span> K/h <span class="interval">90 %: <span id="hCoolIv" class="live"></span></span></dd></div>
+      <div><dt>Arterial saturation</dt><dd><span id="hSa" class="live"></span> % <span class="interval">90 %: <span id="hSaIv" class="live"></span></span> <span id="hSaFlag" class="flag"></span></dd></div>
+      <div><dt>Haematocrit after a crystalloid prime</dt><dd><span id="hHct" class="live"></span> % <span class="interval">90 %: <span id="hHctIv" class="live"></span></span></dd></div>
+    </dl>
+    <table class="readings">
+      <tr><th>Prime : blood volume</th><td><span id="rRatio" class="live"></span></td></tr>
+      <tr><th>Circuit loss : metabolic heat</th><td><span id="rHeatRatio" class="live"></span></td></tr>
+      <tr><th>Pump flow : cardiac output</th><td><span id="rFlowRatio" class="live"></span></td></tr>
+      <tr><th>Steady temperatures, patient / circuit</th><td><span id="rTp" class="live"></span> / <span id="rTc" class="live"></span> °C</td></tr>
+      <tr><th>Drainage / return pressure</th><td><span id="rPdrain" class="live"></span> / <span id="rPret" class="live"></span> mmHg <span id="rPFlag" class="flag"></span></td></tr>
+      <tr><th>Oxygen delivery / consumption</th><td><span id="rDO2" class="live"></span> / <span id="rVO2" class="live"></span> mL/min</td></tr>
+    </table>
+    <p class="note" id="clampNote" aria-live="polite"></p>
+  </aside>
+</section>
+
+<nav id="contents" aria-label="Contents">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#s-scale">The scale problem</a></li>
+    <li><a href="#s-heat">Heat</a></li>
+    <li><a href="#s-oxygen">Recirculation and oxygen</a></li>
+    <li><a href="#s-prime">Prime and haematocrit</a></li>
+    <li><a href="#s-scenarios">Scenarios</a></li>
+    <li><a href="#s-mojoli">Comparison with Mojoli et al. 2015</a></li>
+    <li><a href="#s-uq">Uncertainty and sensitivity</a></li>
+    <li><a href="#s-verify">Verification</a></li>
+    <li><a href="#s-model">Model, assumptions and parameters</a></li>
+    <li><a href="#s-limits">Limitations</a></li>
+    <li><a href="#s-refs">References</a></li>
+  </ol>
+</nav>
+
+<details id="s-scale" class="sec">
+  <summary><h2>The scale problem</h2><p>The circuit holds about as much blood as the neonate, loses several times the heat the neonate makes, and takes most of the venous return.</p><p class="result">Prime : blood volume <span id="sScaleRatio" class="live"></span>; circuit loss : metabolic heat <span id="sScaleHeat" class="live"></span>; pump flow : cardiac output <span id="sScaleFlow" class="live"></span></p></summary>
+  <div class="body">
+    <p>In an adult the extracorporeal circuit is a small appendage: a few hundred millilitres against five litres of blood, a few tens of watts against a hundred watts of metabolic heat, a pump flow that is a fraction of the cardiac output. In a 3 kg neonate every one of those ratios is near or above one. The three difficulties that follow are treated in the next three sections; each is computed from the inputs above and each shows the alternatives practitioners use and where those alternatives run out.</p>
+    <table class="data">
+      <thead><tr><th></th><th>Neonate</th><th>Circuit</th><th>Ratio</th></tr></thead>
+      <tbody>
+        <tr><th>Blood volume / prime volume</th><td><span id="tBlood" class="live"></span> mL</td><td><span id="tPrime" class="live"></span> mL</td><td><span id="tRatioV" class="live"></span></td></tr>
+        <tr><th>Metabolic heat / circuit loss at 37 °C</th><td><span id="tMet" class="live"></span> W</td><td><span id="tLoss" class="live"></span> W</td><td><span id="tRatioW" class="live"></span></td></tr>
+        <tr><th>Cardiac output / pump flow</th><td><span id="tCO" class="live"></span> mL/min</td><td><span id="tQ" class="live"></span> mL/min</td><td><span id="tRatioQ" class="live"></span></td></tr>
+        <tr><th>Body surface / circuit surface to the room</th><td><span id="tBSA" class="live"></span> m²</td><td><span id="tArea" class="live"></span> m²</td><td><span id="tRatioA" class="live"></span></td></tr>
+      </tbody>
+    </table>
+    <p class="small">Prime volume is the sum of tubing, oxygenator, pump head and connectors (parameter registry). Body surface area is the 0.2 m² of the CFD model patient used for the cannula presets (Rasooli et al. 2021).</p>
+  </div>
+</details>
+
+<details id="s-heat" class="sec">
+  <summary><h2>Heat</h2><p>The circuit loses heat to the room and to the sweep gas; the heat exchanger can only put back what a water bath below 40 °C allows.</p><p class="result">Loss <span id="sHeatLoss" class="live"></span> W, exchanger <span id="sHeatHe" class="live"></span> W, patient settles at <span id="sHeatTp" class="live"></span> °C <span id="sHeatFlag" class="flag"></span></p></summary>
+  <div class="body">
+    <figure><svg id="chartTemp" class="chart" viewBox="0 0 640 280" role="img"><title>Patient and circuit temperature against time</title></svg>
+      <figcaption>Patient (dark) and circuit (light) temperature over the run. The run starts from the steady state with the heat exchanger on; the current inputs apply from t = 0.</figcaption></figure>
+    <table class="data">
+      <thead><tr><th>Power at steady state</th><th>W</th></tr></thead>
+      <tbody>
+        <tr><th>Metabolic heat</th><td><span id="wMet" class="live"></span></td></tr>
+        <tr><th>Patient loss to the room</th><td>−<span id="wEnv" class="live"></span></td></tr>
+        <tr><th>Radiant warmer</th><td>+<span id="wWarm" class="live"></span></td></tr>
+        <tr><th>Circuit loss to the room (tubing + housings)</th><td>−<span id="wRoom" class="live"></span></td></tr>
+        <tr><th>Loss to the sweep gas (warming + humidifying)</th><td>−<span id="wGas" class="live"></span></td></tr>
+        <tr><th>Heat exchanger</th><td>+<span id="wHe" class="live"></span></td></tr>
+        <tr><th>Net heat the circuit gives the patient</th><td><span id="wExch" class="live"></span></td></tr>
+      </tbody>
+    </table>
+    <h3>Alternatives and their limits</h3>
+    <table class="data">
+      <thead><tr><th>Alternative</th><th>Result</th><th>Limit</th></tr></thead>
+      <tbody>
+        <tr><th>Raise the water bath until the patient holds 37 °C</th><td>Bath needed: <span id="aBath" class="live"></span> °C</td><td>ELSO keeps the bath below 40 °C; <span id="aBathLimit" class="live"></span></td></tr>
+        <tr><th>Halve the tubing length</th><td>Patient settles at <span id="aShort" class="live"></span> °C</td><td>Cannula and pump positions fix a minimum length; connectors and a bridge add volume back</td></tr>
+        <tr><th>Insulate the tubing (outer coefficient halved)</th><td>Patient settles at <span id="aInsul" class="live"></span> °C</td><td>Insulation hides clots and kinks from inspection (ELSO IV.A.5c asks for the whole circuit to be looked over)</td></tr>
+        <tr><th>Reduce the sweep gas to half</th><td>Patient settles at <span id="aGas" class="live"></span> °C</td><td>Sweep gas sets CO₂ clearance (ELSO IV.A.3); the thermal gain is <span id="aGasW" class="live"></span> W</td></tr>
+        <tr><th>Rely on the radiant warmer</th><td>Warmer supplies <span id="aWarm" class="live"></span> W of its <span id="aWarmMax" class="live"></span> W</td><td>A servo warmer hides the circuit's loss; if it fails with the bath (power failure) the cooling rate is <span id="aWarmCool" class="live"></span> K/h</td></tr>
+      </tbody>
+    </table>
+    <p>Mojoli et al. (2015) observed that a heat-exchanger power below their 40–55 W range at matched set points may hide an "unexpressed" fever. In this model the same reading is the exchanger power in the table above: when the patient produces more heat, the exchanger supplies less.</p>
+  </div>
+</details>
+
+<details id="s-oxygen" class="sec">
+  <summary><h2>Recirculation and oxygen</h2><p>Part of the oxygenated blood returned through a double-lumen cannula is drawn straight back; effective flow and arterial saturation fall with it.</p><p class="result">R <span id="sOxR" class="live"></span> %, effective flow <span id="sOxQeff" class="live"></span> mL/min, arterial saturation <span id="sOxSa" class="live"></span> % <span id="sOxFlag" class="flag"></span></p></summary>
+  <div class="body">
+    <figure><svg id="chartSat" class="chart" viewBox="0 0 640 280" role="img"><title>Arterial saturation against pump flow for the three cannula presets</title></svg>
+      <figcaption>Arterial saturation against pump flow for the three cannula presets at the current haematocrit, with the ELSO 80 % target and the largest usable flow (cannula range or drainage pressure).</figcaption></figure>
+    <table class="data">
+      <tbody>
+        <tr><th>Recirculation at this flow</th><td><span id="oR" class="live"></span> %</td></tr>
+        <tr><th>Pre-oxygenator saturation</th><td><span id="oSpre" class="live"></span> %</td></tr>
+        <tr><th>Oxygen transfer across the membrane</th><td><span id="oTransfer" class="live"></span> mL/min</td></tr>
+        <tr><th>Oxygen delivery to the patient</th><td><span id="oDO2" class="live"></span> mL/min against consumption <span id="oVO2" class="live"></span> mL/min</td></tr>
+        <tr><th>Flow needed for 80 % at this recirculation</th><td><span id="oNeed" class="live"></span></td></tr>
+      </tbody>
+    </table>
+    <h3>Alternatives and their limits</h3>
+    <table class="data">
+      <thead><tr><th>Alternative</th><th>Result</th><th>Limit</th></tr></thead>
+      <tbody>
+        <tr><th>More pump flow</th><td>Saturation at the largest usable flow, <span id="aFlowQ" class="live"></span> mL/min: <span id="aFlowSat" class="live"></span> %</td><td>Bound here by <span id="aFlowWhy" class="live"></span>; drainage pressure (ELSO II.C.1), the measured 13 Fr flow range of 228–762 mL/min (Qiu et al. 2011), and recirculation rising with flow (van Heijst et al. 2001)</td></tr>
+        <tr><th>Reposition the cannula</th><td>Avalon preset in correct position: <span id="aRepoSat" class="live"></span> %</td><td>Position is rarely optimal and moves (Jamil et al. 2020); malposition recirculation 39 ± 4 %</td></tr>
+        <tr><th>Add a cephalad drainage cannula</th><td>Not modelled</td><td>ELSO registry, 2,471 neonates: no difference in survival or complications (Skarsgard et al. 2004)</td></tr>
+        <tr><th>Raise the haematocrit</th><td>At the patient's pre-connection haematocrit: <span id="aHctSat" class="live"></span> %</td><td>Transfusion; ELSO keeps haematocrit above 40 % (IV.A.2)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</details>
+
+<details id="s-prime" class="sec">
+  <summary><h2>Prime and haematocrit</h2><p>The prime is of the same order as the neonate's whole blood volume, so what fills the circuit becomes a large part of the blood.</p><p class="result">Prime <span id="sPrVol" class="live"></span> mL against <span id="sPrBlood" class="live"></span> mL of blood; haematocrit after connection <span id="sPrHct" class="live"></span> % <span id="sPrFlag" class="flag"></span></p></summary>
+  <div class="body">
+    <figure><svg id="chartHct" class="chart" viewBox="0 0 640 280" role="img"><title>Haematocrit after connection against prime volume</title></svg>
+      <figcaption>Haematocrit after connection against prime volume for a crystalloid prime and a prime with red cells added, with the current circuit marked.</figcaption></figure>
+    <table class="data">
+      <thead><tr><th>Prime component</th><th>mL</th></tr></thead>
+      <tbody>
+        <tr><th>Tubing</th><td><span id="pTube" class="live"></span></td></tr>
+        <tr><th>Oxygenator</th><td><span id="pOxy" class="live"></span></td></tr>
+        <tr><th>Pump head</th><td><span id="pPump" class="live"></span></td></tr>
+        <tr><th>Cannula, connectors, bridge</th><td><span id="pOther" class="live"></span></td></tr>
+        <tr><th>Total</th><td><span id="pTotal" class="live"></span></td></tr>
+      </tbody>
+    </table>
+    <h3>Alternatives and their limits</h3>
+    <table class="data">
+      <thead><tr><th>Alternative</th><th>Result</th><th>Limit</th></tr></thead>
+      <tbody>
+        <tr><th>Crystalloid prime</th><td>Haematocrit <span id="aCrysHct" class="live"></span> %, arterial saturation <span id="aCrysSa" class="live"></span> %, oxygen delivery <span id="aCrysDO2" class="live"></span> mL/min</td><td>Dilution of every blood component; Merkle et al. 2004 saw 17–29 % on a non-haemic prime in infants under 6 kg</td></tr>
+        <tr><th>Red cells added to the prime</th><td>Haematocrit <span id="aBloodHct" class="live"></span> %, saturation <span id="aBloodSa" class="live"></span> %, delivery <span id="aBloodDO2" class="live"></span> mL/min</td><td>Donor exposure; citrate binds calcium and bank blood carries potassium, so calcium is replaced and electrolytes checked before flow (ELSO II.F)</td></tr>
+        <tr><th>Low-prime circuit (3/16″ tubing, neonatal oxygenator)</th><td>Prime <span id="aLowVol" class="live"></span> mL, haematocrit on crystalloid <span id="aLowHct" class="live"></span> %</td><td>Tubing pressure drop at this flow <span id="aLowDrop" class="live"></span> mmHg against <span id="aQuarterDrop" class="live"></span> mmHg for ¼″; drainage pressure <span id="aLowDrain" class="live"></span> mmHg (limit −300)</td></tr>
+      </tbody>
+    </table>
+    <p class="small">The prime also enlarges the volume of distribution of drugs given to the neonate (Buck 2003); that is outside this model.</p>
+  </div>
+</details>
+
+<details id="s-scenarios" class="sec">
+  <summary><h2>Scenarios</h2><p>Six preset situations; each changes the inputs above and every result on the page follows.</p><p class="result">Current: <span id="sScenario" class="live"></span></p></summary>
+  <div class="body">
+    <ol id="scenarioList"></ol>
+    <p class="small">A scenario is a set of inputs; nothing else is scripted. Edit any input afterwards and the scenario becomes your own. "Restore default values" returns to the baseline.</p>
+  </div>
+</details>
+
+<details id="s-mojoli" class="sec">
+  <summary><h2>Comparison with Mojoli et al. 2015</h2><p>The thermal model, run at the conditions of an adult in-vitro study, is compared with the published aggregate statistics; this is a comparison, not a validation.</p><p class="result">Model mean <span id="sMojMean" class="live"></span> W, range <span id="sMojRange" class="live"></span> W; measured 58 ± 12 W, range 37.5–90 W</p></summary>
+  <div class="body">
+    <p>Mojoli et al. (ESICM 2015, poster abstract) ran a Maquet Rotaflow PLS circuit at blood flows of 1, 3 and 5 L/min, gas flows of 0, 5 and 10 L/min and set temperatures of 36 to 39 °C, and took the heat-exchanger power at steady state as the circuit's heat loss: 58 ± 12 W, range 37.5–90 W, dependent on gas flow and temperature but not on blood flow. The same 36 conditions are computed here with the adult circuit's geometry (3/8″ tubing, oxygenator housing, pump head) and the same loss coefficients as the neonatal circuit, fixed before the comparison was run. Only aggregate statistics are published, so the comparison is against the mean and range, not point by point.</p>
+    <p>The model's independence from blood flow follows from the well-mixed circuit assumption and is therefore not a test; its rise with gas flow comes from the humidification term and is the part worth comparing. At ΔT = 0 (Experiment B: blood 3 L/min, gas 3 L/min, 36–39 °C) the model gives <span id="sMojB" class="live"></span> W against 49 ± 7 W.</p>
+    <table class="data compact"><thead><tr><th>Blood flow (L/min)</th><th>Gas flow (L/min)</th><th>T set (°C)</th><th>Room loss (W)</th><th>Gas loss (W)</th><th>Exchanger (W)</th></tr></thead><tbody id="mojoliRows"></tbody></table>
+  </div>
+</details>
+
+<details id="s-uq" class="sec">
+  <summary><h2>Uncertainty and sensitivity</h2><p>Ten inputs are sampled over the ranges their sources give; the headline results are reported as the 5th to 95th percentile of four hundred runs.</p><p class="result">Cooling <span id="sUqCool" class="live"></span> K/h; saturation <span id="sUqSa" class="live"></span> %; crystalloid haematocrit <span id="sUqHct" class="live"></span> %</p></summary>
+  <div class="body">
+    <p>Latin-hypercube sampling with a fixed seed, so the intervals are reproducible. Other inputs stay at their current values; the intervals move when inputs are changed.</p>
+    <table class="data compact"><thead><tr><th>Sampled input</th><th>Range</th></tr></thead><tbody id="uqInputs"></tbody></table>
+    <table class="data compact"><thead><tr><th>Output</th><th>5 %</th><th>50 %</th><th>95 %</th><th>Min</th><th>Max</th></tr></thead><tbody id="uqOutputs"></tbody></table>
+    <p class="small">The sampling treats inputs as independent and uniform within their ranges; the ranges of the estimated inputs (outer heat-transfer coefficient, patient loss coefficient) dominate the thermal intervals, the recirculation and cardiac-output ranges dominate the saturation interval.</p>
+  </div>
+</details>
+
+<details id="s-verify" class="sec">
+  <summary><h2>Verification</h2><p>The engine checks itself against analytical solutions and conservation laws every time the page loads; the same equations are solved independently in Python in the repository.</p><p class="result"><span id="sVerPass" class="live"></span> of <span id="sVerTotal" class="live"></span> checks pass <span id="sVerFlag" class="flag"></span></p></summary>
+  <div class="body">
+    <table class="data compact"><thead><tr><th>Check</th><th>Computed</th><th>Expected</th><th>Difference</th><th>Tolerance</th><th></th></tr></thead><tbody id="selfTestRows"></tbody></table>
+    <p class="small">The Python cross-check (<code>tests/crosscheck.py</code>, SciPy integrator and root finder) recomputes twelve parameter sets; its result is in <code>tests/validation.json</code>. These checks show that the equations are solved correctly. They do not show that the equations describe a real neonate or circuit; see the comparison and the limitations.</p>
+  </div>
+</details>
+
+<details id="s-model" class="sec">
+  <summary><h2>Model, assumptions and parameters</h2><p>Two well-mixed thermal nodes, a steady-state Fick balance for oxygen, and conservation of red-cell mass at connection; every parameter has a source and a status.</p><p class="result"><span id="sParN" class="live"></span> parameters: <span id="sParMeasured" class="live"></span> measured, <span id="sParGuide" class="live"></span> guideline, <span id="sParEst" class="live"></span> estimated</p></summary>
+  <div class="body">
+    <h3>Heat</h3>
+    <p>Patient node (mass × body specific heat) and circuit node (prime volume × blood density × blood specific heat), coupled by the pump flow:</p>
+    <p class="eq">C<sub>p</sub> dT<sub>p</sub>/dt = M − UA<sub>p</sub>(T<sub>p</sub> − T<sub>room</sub>) + W<sub>warmer</sub> + ṁc(T<sub>c</sub> − T<sub>p</sub>)</p>
+    <p class="eq">C<sub>c</sub> dT<sub>c</sub>/dt = ṁc(T<sub>p</sub> − T<sub>c</sub>) − UA<sub>c</sub>(T<sub>c</sub> − T<sub>room</sub>) − G[ρ<sub>g</sub>c<sub>g</sub>(T<sub>c</sub> − T<sub>gas</sub>) + ρ<sub>sat</sub>(T<sub>c</sub>)L] + εṁc(T<sub>bath</sub> − T<sub>c</sub>)</p>
+    <p>UA<sub>c</sub> is built from the tubing's outer surface and PVC wall in series with an outer film coefficient, plus the housings' outer surfaces. The sweep gas enters dry at room temperature and leaves saturated at circuit temperature (Magnus formula for the vapour density). The warmer is a proportional controller capped at its maximum power. Integration is fourth-order Runge–Kutta with a fixed step; the steady state is found by Newton's method.</p>
+    <h3>Recirculation and oxygen</h3>
+    <p>Recirculation fraction R is a preset scaled in proportion to flow about the CFD reference flow. Effective flow Q(1 − R) is capped at the cardiac output. Oxygenator inlet content mixes recirculated outlet blood with venous blood; the outlet is fully saturated at the set PO₂ unless the ELSO rated-flow transfer cap binds. Pulmonary artery content is the flow-weighted mix of returned and venous blood; the native lung saturates a fraction of it; the patient extracts VO₂/CO per pass. The venous content is the root of this balance (bisection; closed form in the linear case).</p>
+    <h3>Prime</h3>
+    <p class="eq">Hct<sub>after</sub> = (Hct<sub>patient</sub>·V<sub>blood</sub> + Hct<sub>prime</sub>·V<sub>prime</sub>) / (V<sub>blood</sub> + V<sub>prime</sub>)</p>
+    <p>Haemoglobin is haematocrit × MCHC. Tubing resistance follows the ELSO table (flow at 100 mmHg per metre) with laminar scaling between sizes; cannula lumens use their flow at 100 mmHg (Paulsen et al. 2013).</p>
+    <h3>Assumptions</h3>
+    <ul>
+      <li>Both nodes are well mixed: no temperature gradient along the tubing, no stratification in the patient.</li>
+      <li>Sweep gas is dry oxygen at room temperature; it leaves saturated at the circuit temperature.</li>
+      <li>The heat-exchanger effectiveness is constant and taken from a neonatal oxygenator's performance factor.</li>
+      <li>Recirculation is a preset, not a mechanism; its flow dependence is proportional.</li>
+      <li>No CO₂, acid–base, anticoagulation, haemolysis or native cardiac dynamics; cardiac output and oxygen consumption are inputs.</li>
+      <li>Evaporative loss from the neonate's skin is not modelled; the patient loss coefficient is an estimate.</li>
+      <li>Cannula and tubing resistances are linear in flow.</li>
+    </ul>
+    <h3>Parameter registry</h3>
+    <table class="data compact"><thead><tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Range</th><th>Status</th><th>Source</th></tr></thead><tbody id="paramRows"></tbody></table>
+  </div>
+</details>
+
+<details id="s-limits" class="sec">
+  <summary><h2>Limitations</h2><p>The model shows the shape and size of three problems; it is not calibrated to any patient, circuit or device beyond what the cited sources measured.</p><p class="result">Not a basis for design or clinical decisions</p></summary>
+  <div class="body">
+    <ul>
+      <li>The thermal comparison is against the aggregate statistics of one adult in-vitro study; no measurement of a neonatal circuit's heat loss was found. The outer heat-transfer coefficient and the patient's loss coefficient are estimates, and they dominate the uncertainty.</li>
+      <li>Recirculation presets come from CFD of a 3 kg atrium at one flow; clinical measurements in one neonate ranged from 15 to 57 %.</li>
+      <li>The Origen cannula's drainage pressure–flow relation was not found; the Avalon relation is used for every preset.</li>
+      <li>The body specific heat is an adult tissue-weighted value; a neonate's is probably higher.</li>
+      <li>The Quadrox-iD Pediatric's own prime volume was not found; the Quadrox-i Pediatric value is used.</li>
+      <li>Steady-state oxygen balance: no transient after a flow change, no oxygen stores.</li>
+      <li>A servo radiant warmer is modelled as proportional control with a power cap; real warmers and incubators differ.</li>
+      <li>No model of CO₂ clearance, so the cost of reducing sweep gas is stated, not computed.</li>
+    </ul>
+  </div>
+</details>
+
+<details id="s-refs" class="sec">
+  <summary><h2>References</h2><p>Every number traces to one of these sources; the repository's literature review says how far each was read.</p><p class="result">Sources read in full: ELSO guidelines v1.4, ELSO 2025 training guideline, FDA 2023 credibility guidance, Mojoli et al. 2015, Rasooli et al. 2021</p></summary>
+  <div class="body">
+    <ol class="refs">
+      <li id="r1">Extracorporeal Life Support Organization. General Guidelines for all ECLS Cases, version 1.4. Ann Arbor, 2017.</li>
+      <li id="r2">Moore EA, Han P, Shekar K, et al. ELSO 2025 Narrative Guideline on ECMO Training and Continuing Education. ASAIO J 2026;72:274–283. doi:10.1097/MAT.0000000000002686</li>
+      <li id="r3">U.S. Food and Drug Administration. Assessing the Credibility of Computational Modeling and Simulation in Medical Device Submissions. Guidance, 17 November 2023.</li>
+      <li id="r4">Mojoli F, Bianzina S, Caneva L, et al. Temperature monitoring during ECMO: an in vitro study. Intensive Care Med Exp 2015;3(Suppl 1):A506. doi:10.1186/2197-425X-3-S1-A506</li>
+      <li id="r5">Rasooli R, Jamil M, Rezaeimoghaddam M, et al. Hemodynamic performance limits of the neonatal double-lumen cannula. J Biomech 2021;121:110382. doi:10.1016/j.jbiomech.2021.110382</li>
+      <li id="r6">Jamil M, Rezaeimoghaddam M, Cakmak B, et al. Patient-specific atrial hemodynamics of a double lumen neonatal cannula in correct caval position. Artif Organs 2018;42:401–409. doi:10.1111/aor.13127</li>
+      <li id="r7">Jamil M, Rezaeimoghaddam M, Cakmak B, et al. Hemodynamics of neonatal double lumen cannula malposition. Perfusion 2020;35:306–315. doi:10.1177/0267659119874697</li>
+      <li id="r8">Clements D, Primmer J, Ryman P, et al. Measurements of recirculation during neonatal veno-venous ECMO: clinical application of the ultrasound dilution technique. J Extra Corpor Technol 2008;40:184–187. doi:10.1051/ject/200840184</li>
+      <li id="r9">van Heijst AF, van der Staak FH, de Haan AF, et al. Recirculation in double lumen catheter veno-venous ECMO measured by an ultrasound dilution technique. ASAIO J 2001;47:372–376. doi:10.1097/00002480-200107000-00015</li>
+      <li id="r10">Skarsgard ED, Salt DR, Lee SK; ELSO Registry. Venovenous ECMO in neonatal respiratory failure: does routine, cephalad jugular drainage improve outcome? J Pediatr Surg 2004;39:672–676. doi:10.1016/j.jpedsurg.2004.01.033</li>
+      <li id="r11">Paulsen MJ, Orizondo R, Le D, Rojas-Pena A, Bartlett RH. A simple, standard method to characterize pressure/flow performance of vascular access cannulas. ASAIO J 2013;59:24–29. doi:10.1097/MAT.0b013e3182746401</li>
+      <li id="r12">Qiu F, Lu CK, Palanzo D, et al. Hemodynamic evaluation of the Avalon Elite bi-caval dual lumen cannulae. Artif Organs 2011;35:1048–1051. doi:10.1111/j.1525-1594.2011.01340.x</li>
+      <li id="r13">Huang J, Singh Y, Adie M, et al. Effect of assessing velocity time integral at different locations across ventricular outflow tracts when calculating cardiac output in neonates. Eur J Pediatr 2023;182:4433–4441. doi:10.1007/s00431-023-05121-x</li>
+      <li id="r14">Tsai-Goodman B, Thorne G, Whittingham TA, et al. Development of a system to record cardiac output continuously in the newborn. Pediatr Res 1999;46:621–625. doi:10.1203/00006450-199911000-00021</li>
+      <li id="r15">Connelly J, Blinman T. Special equipment considerations for neonatal ECMO. Semin Perinatol 2018;42:89–95. doi:10.1053/j.semperi.2017.12.004</li>
+      <li id="r16">Vermeer H, de Jong SF, Koers EJ, et al. Hemostatic complications during neonatal ECMO: roller pump and centrifugal pump driven circuits. ASAIO J 2023;69:618–624. doi:10.1097/MAT.0000000000001878</li>
+      <li id="r17">Nishinaka T, et al. Early experience with low-prime (99 ml) ECMO support in children. ASAIO J 2006;52:110–114. doi:10.1097/01.mat.0000178960.76823.c7</li>
+      <li id="r18">Merkle F, Boettcher W, Schulz F, et al. Perfusion technique for nonhaemic cardiopulmonary bypass prime in neonates and infants under 6 kg body weight. Perfusion 2004;19:229–237. doi:10.1191/0267659104pf744oa</li>
+      <li id="r19">Buck ML. Pharmacokinetic changes during extracorporeal membrane oxygenation: implications for drug therapy of neonates. Clin Pharmacokinet 2003;42:403–417. doi:10.2165/00003088-200342050-00001</li>
+      <li id="r20">Ginther RM, Gorney R, Cruz R. A clinical evaluation of the Maquet Quadrox-i Neonatal oxygenator with integrated arterial filter. Perfusion 2013;28:194–199. doi:10.1177/0267659113475694</li>
+      <li id="r21">Melchior RW, Schiavo K, Frey T, et al. Evaluation of the Maquet Neonatal and Pediatric Quadrox I with an integrated arterial line filter during cardiopulmonary bypass. Perfusion 2012;27:399–406. doi:10.1177/0267659112450059</li>
+      <li id="r22">Xu X, Rioux TP, Castellani MP. The specific heat of the human body is lower than previously believed. Temperature 2023;10:235–239. doi:10.1080/23328940.2022.2088034</li>
+      <li id="r23">FDA 510(k) summaries K103191 (Quadrox-i Pediatric), K102464 (Quadrox-i Neonatal), K100278 (Quadrox-iD Pediatric). Maquet Cardiopulmonary AG, 2010–2011.</li>
+    </ol>
+    <p class="small">Physical constants (blood density and heat capacity, latent heat of water, oxygen density and heat capacity, PVC conductivity) are reference values listed in the parameter registry.</p>
+  </div>
+</details>
+</main>
+
+<footer class="foot"><b>Simplified model for educational and portfolio purposes.</b> Not a basis for design or clinical decisions. Source, tests and documents: <a id="repoLink" href="https://github.com/GuciMert/ecmo-physiology-simulator">github.com/GuciMert/ecmo-physiology-simulator</a>. Software version <span id="lblVersion"></span>.</footer>

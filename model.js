@@ -171,8 +171,65 @@
     return rows;
   }
 
+
+  // ---- oxygen transport and recirculation ---------------------------------
+  function o2Content(sat, po2MmHg, hbGPerDl) { return 1.34 * hbGPerDl * sat + 0.003 * po2MmHg; }   // mL/dL
+  var PO2_VEN = 40, PO2_ART = 100;
+
+  // Steady-state Fick balance of the patient with a VV circuit and a
+  // double-lumen cannula. All flows in L/min, contents in mL/dL inside.
+  function oxygen(p, opts) {
+    var si = p.isSI ? p : read(p).si, q = si.p;
+    var hb = (opts && Number.isFinite(opts.hbGPerDl)) ? opts.hbGPerDl : q.hctPatient * q.mchcGPerDl;
+    var Q = si.Q * 6e4, CO = si.CO * 6e4, k = si.VO2 / (10 * CO);          // k: mL/dL extracted per pass
+    var R = Q > 0 ? Math.min(0.95, q.recircFraction * Q / q.recircQrefLPerMin) : 0;
+    var Qeff = Math.min(Q * (1 - R), CO), capped = Q > 0 && Qeff >= CO;
+    var a = Qeff / CO, f = q.lungFraction;
+    var CoutFull = o2Content(1.0, q.outletPo2MmHg, hb), Csat = o2Content(0.98, PO2_ART, hb);
+    var dCrated = o2Content(q.outletSat, PO2_ART, 12) - o2Content(0.75, PO2_VEN, 12);
+    var maxTransfer = q.ratedFlowLPerMin * 10 * dCrated;                        // mL O2/min
+    var state = {};
+    function arterial(Cv) {                     // Ca as a function of Cv, with the rated-flow cap
+      var Cin = R * CoutFull + (1 - R) * Cv, Cout = CoutFull, transfer = 0, rated = false;
+      if (Q > 0) {
+        transfer = Q * 10 * (CoutFull - Cin);
+        if (transfer > maxTransfer) { transfer = maxTransfer; rated = true; }
+        Cout = Cin + transfer / (Q * 10);
+      }
+      var Cpa = a * Cout + (1 - a) * Cv;
+      state = { Cin: Cin, Cout: Cout, Cpa: Cpa, transfer: transfer, rated: rated };
+      return (1 - f) * Cpa + f * Csat;
+    }
+    var g = function (Cv) { return arterial(Cv) - k - Cv; };
+    var lo = 0, hi = Math.max(CoutFull, Csat), Cv, deficit = false;
+    if (g(lo) < 0) { Cv = 0; deficit = true; }
+    else {
+      for (var i = 0; i < 200; i++) { var mid = 0.5 * (lo + hi); if (g(mid) > 0) lo = mid; else hi = mid; }
+      Cv = 0.5 * (lo + hi);
+    }
+    var Ca = arterial(Cv);
+    var dVen = 0.003 * PO2_VEN, dOut = 0.003 * q.outletPo2MmHg;
+    var dIn = R * dOut + (1 - R) * dVen, dPa = a * dOut + (1 - a) * dVen, dA = (1 - f) * dPa + f * 0.003 * PO2_ART;
+    var sat = function (C, d) { return Math.min(1, Math.max(0, (C - d) / (1.34 * hb))); };
+    return { Q: Q, CO: CO, hbGPerDl: hb, R: R, Qeff: Qeff, capped: capped, rated: state.rated, deficit: deficit,
+      Cv: Cv, Cin: state.Cin, Cout: state.Cout, Cpa: state.Cpa, Ca: Ca,
+      Sv: sat(Cv, dVen), Spre: sat(state.Cin, dIn), Spost: sat(state.Cout, dOut), Sa: sat(Ca, dA),
+      transferMlPerMin: state.transfer, DO2MlPerMin: CO * 10 * Ca, VO2MlPerMin: si.VO2 };
+  }
+
+  // Linear closed form for the uncapped case: oracle for the bisection.
+  function oxygenClosedForm(p) {
+    var si = read(p).si, q = si.p, hb = q.hctPatient * q.mchcGPerDl;
+    var Q = si.Q * 6e4, CO = si.CO * 6e4, k = si.VO2 / (10 * CO);
+    var R = Q > 0 ? Math.min(0.95, q.recircFraction * Q / q.recircQrefLPerMin) : 0;
+    var a = Math.min(Q * (1 - R), CO) / CO, f = q.lungFraction;
+    var Cout = o2Content(1.0, q.outletPo2MmHg, hb), Csat = o2Content(0.98, PO2_ART, hb);
+    return ((1 - f) * a * Cout + f * Csat - k) / (1 - (1 - f) * (1 - a));
+  }
+
   var M = { PARAMS: P, defaults: defaults, read: read, primeMl: primeMl, circuitUA: circuitUA,
     satVapourDensity: satVapourDensity, gasHeatLossW: gasHeatLossW, thermalRates: thermalRates,
-    thermalStep: thermalStep, thermalRun: thermalRun, thermalSteady: thermalSteady, mojoliSweep: mojoliSweep };
+    thermalStep: thermalStep, thermalRun: thermalRun, thermalSteady: thermalSteady, mojoliSweep: mojoliSweep,
+    o2Content: o2Content, oxygen: oxygen, oxygenClosedForm: oxygenClosedForm };
   if (typeof module !== 'undefined' && module.exports) module.exports = M; else root.ECMO = M;
 })(typeof window !== 'undefined' ? window : this);

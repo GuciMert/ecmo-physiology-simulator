@@ -1,0 +1,65 @@
+'use strict';
+const M = require('../model.js');
+const T = require('./harness.js');
+
+T.test('mass_conservation', () => {
+  const p = M.defaults(); p.primeHct = 0.35;
+  const r = M.prime(p);
+  T.close(r.hct * (r.VbloodMl + r.VprimeMl), p.hctPatient * r.VbloodMl + 0.35 * r.VprimeMl, 1e-12, 'mL red cells before and after');
+});
+
+T.test('no_prime', () => {
+  T.close(M.mixHct(0.45, 255, 0, 0), 0.45, 1e-12, 'haematocrit unchanged with no prime');
+});
+
+T.test('same_hct', () => {
+  const p = M.defaults(); p.primeHct = p.hctPatient;
+  T.close(M.prime(p).hct, p.hctPatient, 1e-12, 'haematocrit unchanged when prime matches patient');
+});
+
+T.test('clamp', () => {
+  const p = M.defaults(); p.hctPatient = 0.9;
+  const rd = M.read(p);
+  T.ok(rd.clamped.includes('hctPatient'), 'hctPatient reported clamped');
+  T.close(M.prime(p).hct <= 0.65, 1, 0, 'result uses the clamped value');
+});
+
+T.test('elso_table', () => {
+  T.close(100 / M.tubingResistance(0.25), 2.5, 1e-9, 'L/min through 1 m of 1/4 inch at 100 mmHg');
+  T.close(100 / M.tubingResistance(0.1875), 1.2, 1e-9, 'L/min through 1 m of 3/16 inch at 100 mmHg');
+  T.close(100 / M.tubingResistance(0.375), 5, 1e-9, 'L/min through 1 m of 3/8 inch at 100 mmHg');
+});
+
+T.test('suction_flag', () => {
+  const p = M.defaults();
+  const c = M.circuitPressures(p, 3.5 * p.cannulaFlowAt100MmHgLPerMin);
+  T.ok(c.overSuction === true, 'drainage pressure ' + c.drainMmHg.toFixed(0) + ' mmHg beyond the suction limit');
+  const c2 = M.circuitPressures(p, 0.36);
+  T.ok(c2.overSuction === false && c2.overOutlet === false, 'default flow within limits (' + c2.drainMmHg.toFixed(0) + ', ' + c2.returnMmHg.toFixed(0) + ' mmHg)');
+});
+
+T.test('flow_for_target', () => {
+  const p = M.defaults(); p.recircFraction = 0;
+  const f = M.flowForTarget(p, 0.80);
+  T.ok(f.reachable === true, 'target reachable at ' + f.QLPerMin.toFixed(3) + ' L/min');
+  const q = Object.assign({}, p); q.pumpFlowMlPerKgMin = f.QLPerMin * 1e3 / p.massKg;
+  T.ok(M.oxygen(q).Sa >= 0.80 - 1e-9, 'Sa at that flow ' + M.oxygen(q).Sa.toFixed(4));
+  p.cannulaFlowAt100MmHgLPerMin = 0.3; p.recircFraction = 0.5;
+  const g = M.flowForTarget(p, 0.95);
+  T.ok(g.limit === 'drainage', 'limit is drainage (got ' + g.limit + ', reachable ' + g.reachable + ')');
+});
+
+T.test('oxygen_uses_prime', () => {
+  const p = M.defaults();
+  const o = M.oxygen(p);
+  T.close(o.hbGPerDl, M.prime(p).hbGPerDl, 1e-12, 'g/dL haemoglobin after dilution feeds the oxygen balance');
+});
+
+T.test('default_ratio_printed', () => {
+  const r = M.prime(M.defaults());
+  console.log('    prime ' + r.VprimeMl.toFixed(0) + ' mL vs blood ' + r.VbloodMl.toFixed(0) + ' mL, ratio ' + r.ratio.toFixed(2) +
+    '; Hct after crystalloid ' + (100 * r.hctAfter.crystalloid).toFixed(1) + ' %, after blood prime ' + (100 * r.hctAfter.blood).toFixed(1) + ' %');
+  T.ok(true, 'printed');
+});
+
+T.done();

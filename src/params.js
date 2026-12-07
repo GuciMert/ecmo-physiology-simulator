@@ -81,8 +81,8 @@
       source: ELSO + ', II.G: water bath maintained below 40 C, usually at 37 C' },
     primeC: { value: 37, min: 15, max: 40, unit: 'C', status: 'guideline',
       source: ELSO + ', II.F: before attaching the circuit the water bath is turned on to warm the fluid' },
-    primeHct: { value: 0, min: 0, max: 0.45, unit: 'fraction', status: 'guideline',
-      source: ELSO + ', II.F: crystalloid prime (0); for infants packed red cells are added to bring the haematocrit to 30-40 (0.35 used for the blood prime)' },
+    primeHct: { value: 0.35, min: 0, max: 0.45, unit: 'fraction', status: 'guideline',
+      source: ELSO + ', II.F: for infants packed red cells are added to bring the prime haematocrit to 30-40 (0.35 used); a crystalloid prime is 0' },
     // ---- oxygenator -----------------------------------------------------
     ratedFlowLPerMin: { value: 2.8, min: 1.5, max: 2.8, unit: 'L/min', status: 'measured',
       source: 'QUADROX-iD Pediatric blood flow range 0.2-2.8 L/min (FDA K100278); Quadrox-i Neonatal 1.5 L/min',

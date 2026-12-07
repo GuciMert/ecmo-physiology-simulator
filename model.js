@@ -180,7 +180,7 @@
   // double-lumen cannula. All flows in L/min, contents in mL/dL inside.
   function oxygen(p, opts) {
     var si = p.isSI ? p : read(p).si, q = si.p;
-    var hb = (opts && Number.isFinite(opts.hbGPerDl)) ? opts.hbGPerDl : q.hctPatient * q.mchcGPerDl;
+    var hb = (opts && Number.isFinite(opts.hbGPerDl)) ? opts.hbGPerDl : prime(si).hbGPerDl;
     var Q = si.Q * 6e4, CO = si.CO * 6e4, k = si.VO2 / (10 * CO);          // k: mL/dL extracted per pass
     var R = Q > 0 ? Math.min(0.95, q.recircFraction * Q / q.recircQrefLPerMin) : 0;
     var Qeff = Math.min(Q * (1 - R), CO), capped = Q > 0 && Qeff >= CO;
@@ -219,7 +219,7 @@
 
   // Linear closed form for the uncapped case: oracle for the bisection.
   function oxygenClosedForm(p) {
-    var si = read(p).si, q = si.p, hb = q.hctPatient * q.mchcGPerDl;
+    var si = read(p).si, q = si.p, hb = prime(si).hbGPerDl;
     var Q = si.Q * 6e4, CO = si.CO * 6e4, k = si.VO2 / (10 * CO);
     var R = Q > 0 ? Math.min(0.95, q.recircFraction * Q / q.recircQrefLPerMin) : 0;
     var a = Math.min(Q * (1 - R), CO) / CO, f = q.lungFraction;
@@ -227,9 +227,59 @@
     return ((1 - f) * a * Cout + f * Csat - k) / (1 - (1 - f) * (1 - a));
   }
 
+
+  // ---- prime, haemodilution and circuit pressures ---------------------------
+  function mixHct(hctPatient, VbloodMl, hctPrime, VprimeMl) {
+    return (hctPatient * VbloodMl + hctPrime * VprimeMl) / (VbloodMl + VprimeMl);
+  }
+  function prime(p) {
+    var si = p.isSI ? p : read(p).si, q = si.p;
+    var Vblood = q.bloodVolumeMlPerKg * q.massKg, Vprime = si.primeMl.total;
+    var hct = mixHct(q.hctPatient, Vblood, q.primeHct, Vprime);
+    return { VprimeMl: Vprime, VbloodMl: Vblood, ratio: Vprime / Vblood, components: si.primeMl,
+      hct: hct, hbGPerDl: hct * q.mchcGPerDl,
+      hctAfter: { crystalloid: mixHct(q.hctPatient, Vblood, 0, Vprime), blood: mixHct(q.hctPatient, Vblood, 0.35, Vprime) } };
+  }
+
+  // ELSO II.J: flow through 1 m at 100 mmHg; resistance scales with 1/ID^4
+  // between the tabulated sizes (laminar scaling, interpolated in log space).
+  var ELSO_TUBING = [[0.1875, 1.2], [0.25, 2.5], [0.375, 5], [0.5, 10]];
+  function tubingResistance(idInch) {                       // mmHg per (L/min) per m
+    var t = ELSO_TUBING, i;
+    for (i = 0; i < t.length; i++) if (Math.abs(t[i][0] - idInch) < 1e-9) return 100 / t[i][1];
+    for (i = 0; i < t.length - 1; i++) if (idInch > t[i][0] && idInch < t[i + 1][0]) {
+      var x0 = Math.log(t[i][0]), x1 = Math.log(t[i + 1][0]), y0 = Math.log(100 / t[i][1]), y1 = Math.log(100 / t[i + 1][1]);
+      return Math.exp(y0 + (y1 - y0) * (Math.log(idInch) - x0) / (x1 - x0));
+    }
+    var e = idInch <= t[0][0] ? t[0] : t[t.length - 1];
+    return 100 / e[1] * Math.pow(e[0] / idInch, 4);
+  }
+  function circuitPressures(p, QLPerMin) {
+    var si = p.isSI ? p : read(p).si, q = si.p;
+    var rt = tubingResistance(q.tubingIdInch) * q.tubingLengthM / 2;
+    var drain = q.rapMmHg - (100 * QLPerMin / q.cannulaFlowAt100MmHgLPerMin + rt * QLPerMin);
+    var ret = 100 * QLPerMin / q.returnFlowAt100MmHgLPerMin + rt * QLPerMin + q.oxygenatorDropMmHgPerLPerMin * QLPerMin;
+    return { drainMmHg: drain, returnMmHg: ret, tubingDropMmHg: 2 * rt * QLPerMin,
+      overSuction: drain < q.suctionLimitMmHg, overOutlet: ret > q.outletLimitMmHg };
+  }
+  function flowForTarget(p, target) {
+    var base = p.isSI ? p.p : p, q0 = read(base).si.p, qmax = 5 * q0.pumpFlowMlPerKgMin * q0.massKg / 1000;
+    for (var Q = 0; Q <= qmax + 1e-9; Q += 0.01) {
+      var q = Object.assign({}, base, { pumpFlowMlPerKgMin: Q * 1000 / q0.massKg });
+      var o = oxygen(q), c = circuitPressures(q, Q);
+      if (c.overSuction) return { QLPerMin: Q, reachable: false, limit: 'drainage' };
+      if (c.overOutlet) return { QLPerMin: Q, reachable: false, limit: 'return' };
+      if (o.Sa >= target - 1e-9) return { QLPerMin: Q, reachable: true, limit: 'none' };
+      if (o.rated) return { QLPerMin: Q, reachable: false, limit: 'rated' };
+      if (o.capped) return { QLPerMin: Q, reachable: false, limit: 'cardiacOutput' };
+    }
+    return { QLPerMin: qmax, reachable: false, limit: 'none' };
+  }
+
   var M = { PARAMS: P, defaults: defaults, read: read, primeMl: primeMl, circuitUA: circuitUA,
     satVapourDensity: satVapourDensity, gasHeatLossW: gasHeatLossW, thermalRates: thermalRates,
     thermalStep: thermalStep, thermalRun: thermalRun, thermalSteady: thermalSteady, mojoliSweep: mojoliSweep,
-    o2Content: o2Content, oxygen: oxygen, oxygenClosedForm: oxygenClosedForm };
+    o2Content: o2Content, oxygen: oxygen, oxygenClosedForm: oxygenClosedForm,
+    mixHct: mixHct, prime: prime, tubingResistance: tubingResistance, circuitPressures: circuitPressures, flowForTarget: flowForTarget };
   if (typeof module !== 'undefined' && module.exports) module.exports = M; else root.ECMO = M;
 })(typeof window !== 'undefined' ? window : this);

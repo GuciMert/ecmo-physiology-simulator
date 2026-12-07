@@ -1,0 +1,13 @@
+{
+  "name": "ecmo-physiology-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Neonatal VV-ECMO simulator: heat, recirculation and prime as one scale problem",
+  "scripts": {
+    "test": "sh tests/run_all.sh",
+    "registry": "node tests/registry_md.js",
+    "build": "python3 build.py",
+    "experiments": "sh experiments/run_all.sh"
+  },
+  "license": "MIT"
+}

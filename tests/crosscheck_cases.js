@@ -6,6 +6,7 @@ const P = M.PARAMS;
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const sets = [{ name: 'defaults', p: M.defaults() }];
 for (const sc of M.SCENARIOS) sets.push({ name: sc.id, p: M.applyScenario(M.defaults(), sc) });
+sets.push({ name: 'rated', p: Object.assign(M.defaults(), { massKg: 6, vo2MlPerKgMin: 9, ratedFlowLPerMin: 1.5, pumpFlowMlPerKgMin: 150, recircFraction: 0.05 }) });
 const rnd = mulberry32(7);
 const sampled = ['massKg', 'bloodVolumeMlPerKg', 'cardiacOutputMlPerKgMin', 'vo2MlPerKgMin', 'metabolicKcalPerKgDay', 'bodyCpJPerKgK',
   'patientUA_WPerK', 'roomC', 'gasToBloodRatio', 'pumpFlowMlPerKgMin', 'tubingLengthM', 'oxygenatorPrimeMl', 'hExtWPerM2K',

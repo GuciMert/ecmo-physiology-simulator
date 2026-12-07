@@ -61,8 +61,9 @@ with sync_playwright() as pw:
     missing = [s for s in ['heOff', 'batteryBathOff', 'coldPrime', 'crystalloidVsBlood', 'malposition', 'lowPrime'] if s not in changed]
     check(not missing, 'each scenario changes a reading' + ('' if not missing else ' (no change: ' + ', '.join(missing) + ')'))
     # cold prime: circuit label at t=0 should be near room temperature
-    page.click('#scenarios button[data-id="coldPrime"]'); page.wait_for_timeout(200); page.click('#btnReset'); page.wait_for_timeout(100)
+    page.click('#scenarios button[data-id="coldPrime"]'); page.wait_for_timeout(200); page.click('#btnReset'); page.click('#btnPause'); page.wait_for_timeout(100)
     tc0 = float(page.text_content('#lblTc'))
+    page.click('#btnPause')
     check(tc0 < 30, 'cold prime starts the circuit at %.1f °C' % tc0)
     page.click('#btnDefaults'); page.wait_for_timeout(300)
 
@@ -99,6 +100,25 @@ with sync_playwright() as pw:
     head = open(path).read().split('\n')
     data_lines = [l for l in head if l and not l.startswith('#')]
     check(data_lines and data_lines[0].startswith('t_s,Tp_C,Tc_C') and len(data_lines) > 100, 'CSV has a header row and %d data rows' % (len(data_lines) - 1))
+    page.fill('#bathC', '45'); page.wait_for_timeout(300)
+    with page.expect_download() as dl:
+        page.click('#btnCsv')
+    bath_line = [l for l in open(dl.value.path()).read().split('\n') if l.startswith('# bathC,')]
+    check(bath_line and bath_line[0].startswith('# bathC,40,'), 'CSV records the clamped bath (%s)' % (bath_line[0] if bath_line else 'missing'))
+    page.fill('#bathC', '37'); page.wait_for_timeout(300)
+
+    # alternatives name the value actually used, and the limit that binds
+    check(float(page.text_content('#aShortM')) == 2.5 and float(page.text_content('#aInsulH')) == 6, 'alternatives print the clamped length (%s m) and coefficient (%s)' % (page.text_content('#aShortM'), page.text_content('#aInsulH')))
+    page.select_option('#cannula', '0.38'); page.wait_for_timeout(400)
+    check('recirculation' in page.text_content('#oNeed'), 'Origen preset: target limited by recirculation (%s)' % page.text_content('#oNeed').strip()[:80])
+    page.click('#btnDefaults'); page.wait_for_timeout(300)
+    page.click('#scenarios button[data-id="batteryBathOff"]'); page.wait_for_timeout(400)
+    with page.expect_download() as dl:
+        page.click('#btnCsv')
+    rows = [l.split(',') for l in open(dl.value.path()).read().split('\n') if l and not l.startswith('#') and not l.startswith('t_s')]
+    drop = float(rows[0][1]) - float(rows[-1][1])
+    check(abs(drop - float(page.text_content('#aWarmCool'))) < 0.06, 'battery cooling rate %s K/h matches the exported 1 h run (drop %.2f K)' % (page.text_content('#aWarmCool').strip(), drop))
+    page.click('#btnDefaults'); page.wait_for_timeout(300)
 
     # layout: first screen height and no horizontal overflow
     h = page.evaluate('document.querySelector(".first").getBoundingClientRect().bottom')

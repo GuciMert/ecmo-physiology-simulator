@@ -27,6 +27,21 @@ T.test('headline', () => {
   T.ok(h.hctCrystalloid > 0 && h.hctCrystalloid < h.hctBlood, 'crystalloid Hct ' + h.hctCrystalloid.toFixed(3) + ' below blood-prime Hct ' + h.hctBlood.toFixed(3));
 });
 
+T.test('uq_keeps_choices', () => {
+  const low = M.SCENARIOS.find(s => s.id === 'lowPrime'), mal = M.SCENARIOS.find(s => s.id === 'malposition');
+  const pl = M.applyScenario(M.defaults(), low), ul = M.uncertainty(pl, 50, 1), hl = M.headline(pl);
+  T.ok(hl.hctCrystalloid >= ul.outputs.hctCrystalloid.min && hl.hctCrystalloid <= ul.outputs.hctCrystalloid.max,
+    'low-prime point ' + hl.hctCrystalloid.toFixed(3) + ' lies inside its own interval ' + ul.outputs.hctCrystalloid.min.toFixed(3) + '-' + ul.outputs.hctCrystalloid.max.toFixed(3));
+  const um = M.uncertainty(M.applyScenario(M.defaults(), mal), 50, 1), ub = M.uncertainty(M.defaults(), 50, 1);
+  T.ok(um.outputs.Sa.p95 < ub.outputs.Sa.p95, 'malposition Sa p95 ' + um.outputs.Sa.p95.toFixed(3) + ' below the baseline p95 ' + ub.outputs.Sa.p95.toFixed(3));
+});
+
+T.test('headline_from_steady', () => {
+  const p = M.defaults(), s0 = M.thermalSteady(Object.assign({}, p, { heOn: 1 }));
+  const r = M.thermalRun(Object.assign({}, p, { heOn: 0 }), { hours: 1, dt: 5, s0: { Tp: s0.Tp, Tc: s0.Tc } });
+  T.close(M.headline(p).coolRateKPerH, r.Tp[0] - r.Tp[r.Tp.length - 1], 1e-9, 'K/h in the first hour from the steady state, as the page chart shows');
+});
+
 T.test('uq_shape', () => {
   const u = M.uncertainty(M.defaults(), 400, 1);
   T.ok(u.inputs.length >= 8, u.inputs.length + ' sampled inputs');

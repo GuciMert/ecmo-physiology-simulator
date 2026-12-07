@@ -92,7 +92,7 @@
     var W = {};
     W.met = si.metabolicW;
     W.env = si.patientUA * (s.Tp - si.roomC);
-    W.warmer = si.warmerOn ? Math.min(si.warmerMaxW, Math.max(0, si.warmerMaxW * (si.warmerSetC - s.Tp))) : 0;
+    W.warmer = si.warmerOn ? Math.min(si.warmerMaxW, Math.max(0, si.warmerMaxW * (si.warmerSetC - s.Tp) / si.p.warmerBandK)) : 0;
     W.exch = si.mdot * si.c * (s.Tc - s.Tp);                           // into the patient
     W.room = si.UA.total * (s.Tc - si.roomC);
     W.gas = si.GF > 0 ? si.GF * (si.gasRho * si.gasCp * (s.Tc - si.gasInC) + satVapourDensity(s.Tc) * si.L) : 0;
@@ -196,7 +196,7 @@
     var si = p.isSI ? p : read(p).si, q = si.p;
     var hb = (opts && Number.isFinite(opts.hbGPerDl)) ? opts.hbGPerDl : prime(si).hbGPerDl;
     var Q = si.Q * 6e4, CO = si.CO * 6e4, k = si.VO2 / (10 * CO);          // k: mL/dL extracted per pass
-    var R = Q > 0 ? Math.min(0.95, q.recircFraction * Q / q.recircQrefLPerMin) : 0;
+    var R = Q > 0 ? Math.min(0.95, q.recircFraction * q.pumpFlowMlPerKgMin / q.recircQrefMlPerKgMin) : 0;
     var Qeff = Math.min(Q * (1 - R), CO), capped = Q > 0 && Qeff >= CO;
     var a = Qeff / CO, f = q.lungFraction;
     var CoutFull = o2Content(1.0, q.outletPo2MmHg, hb), Csat = o2Content(0.98, PO2_ART, hb);
@@ -207,7 +207,10 @@
       var Cin = R * CoutFull + (1 - R) * Cv, Cout = CoutFull, transfer = 0, rated = false;
       if (Q > 0) {
         transfer = Q * 10 * (CoutFull - Cin);
-        if (transfer > maxTransfer) { transfer = maxTransfer; rated = true; }
+        if (transfer > maxTransfer) {                 // C_in = R C_out + (1-R) C_v with C_out = C_in + T/(10 Q)
+          transfer = maxTransfer; rated = true;
+          Cin = Cv + R * transfer / (10 * Q * (1 - R));
+        }
         Cout = Cin + transfer / (Q * 10);
       }
       var Cpa = a * Cout + (1 - a) * Cv;
@@ -235,7 +238,7 @@
   function oxygenClosedForm(p) {
     var si = read(p).si, q = si.p, hb = prime(si).hbGPerDl;
     var Q = si.Q * 6e4, CO = si.CO * 6e4, k = si.VO2 / (10 * CO);
-    var R = Q > 0 ? Math.min(0.95, q.recircFraction * Q / q.recircQrefLPerMin) : 0;
+    var R = Q > 0 ? Math.min(0.95, q.recircFraction * q.pumpFlowMlPerKgMin / q.recircQrefMlPerKgMin) : 0;
     var a = Math.min(Q * (1 - R), CO) / CO, f = q.lungFraction;
     var Cout = o2Content(1.0, q.outletPo2MmHg, hb), Csat = o2Content(0.98, PO2_ART, hb);
     return ((1 - f) * a * Cout + f * Csat - k) / (1 - (1 - f) * (1 - a));
@@ -294,14 +297,16 @@
     return { QLPerMin: Q, limit: why };
   }
   function flowForTarget(p, target) {
-    var mass = read(p).si.p.massKg;
-    for (var Q = 0; ; Q += 0.01) {
+    var mass = read(p).si.p.massKg, best = -1, step = 0.01;
+    for (var Q = step; ; Q += step) {
       var lim = flowLimit(p, Q);
-      if (lim) return { QLPerMin: Q, reachable: false, limit: lim };
+      if (lim) return { QLPerMin: Q - step, reachable: false, limit: lim };
       var o = oxygen(Object.assign({}, p, { pumpFlowMlPerKgMin: Q * 1000 / mass }));
       if (o.Sa >= target - 1e-9) return { QLPerMin: Q, reachable: true, limit: 'none' };
       if (o.rated) return { QLPerMin: Q, reachable: false, limit: 'rated' };
       if (o.capped) return { QLPerMin: Q, reachable: false, limit: 'cardiacOutput' };
+      if (o.Sa < best - 1e-9) return { QLPerMin: Q - step, reachable: false, limit: 'recirculation' };
+      best = o.Sa;
     }
   }
 
@@ -329,8 +334,8 @@
   function applyScenario(p, sc) { return Object.assign({}, p, sc.set); }
 
   function headline(p) {
-    var off = Object.assign({}, p, { heOn: 0 });
-    var r = thermalRun(off, { hours: 1, dt: 5 });
+    var off = Object.assign({}, p, { heOn: 0 }), s0 = thermalSteady(Object.assign({}, p, { heOn: 1 }));
+    var r = thermalRun(off, { hours: 1, dt: 5, s0: { Tp: s0.Tp, Tc: s0.Tc } });
     var pr = prime(p), o = oxygen(p), st = thermalSteady(p);
     return { coolRateKPerH: r.Tp[0] - r.Tp[r.Tp.length - 1], Sa: o.Sa, hctCrystalloid: pr.hctAfter.crystalloid,
       hctBlood: pr.hctAfter.blood, TpSteady: st.Tp, TcSteady: st.Tc, heW: st.W.he, primeRatio: pr.ratio };
@@ -361,7 +366,10 @@
     var out = { coolRateKPerH: [], Sa: [], hctCrystalloid: [], TpSteady: [] };
     for (var i = 0; i < n; i++) {
       var q = Object.assign({}, p);
-      keys.forEach(function (k, j) { q[k] = P[k].min + (P[k].max - P[k].min) * (strata[j][i] + rnd()) / n; });
+      keys.forEach(function (k, j) {              // a key the user set stays at that value
+        var v = P[k].min + (P[k].max - P[k].min) * (strata[j][i] + rnd()) / n;
+        if (!(k in p) || p[k] === P[k].value) q[k] = v;
+      });
       var h = headline(q);
       out.coolRateKPerH.push(h.coolRateKPerH); out.Sa.push(h.Sa); out.hctCrystalloid.push(h.hctCrystalloid); out.TpSteady.push(h.TpSteady);
     }

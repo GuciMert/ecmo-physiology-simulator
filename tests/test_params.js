@@ -2,12 +2,12 @@
 // Every registry entry must be complete and self-consistent.
 const P = require('../src/params.js');
 const REQUIRED = ['massKg', 'bloodVolumeMlPerKg', 'cardiacOutputMlPerKgMin', 'vo2MlPerKgMin',
-  'metabolicKcalPerKgDay', 'bodyCpJPerKgK', 'patientUA_WPerK', 'warmerOn', 'warmerMaxW', 'warmerSetC',
+  'metabolicKcalPerKgDay', 'bodyCpJPerKgK', 'patientUA_WPerK', 'warmerOn', 'warmerMaxW', 'warmerSetC', 'warmerBandK',
   'lungFraction', 'hctPatient', 'mchcGPerDl', 'roomC', 'gasInC', 'gasToBloodRatio', 'pumpFlowMlPerKgMin',
   'tubingIdInch', 'tubingLengthM', 'tubingWallM', 'oxygenatorPrimeMl', 'oxygenatorAreaM2', 'pumpHeadPrimeMl',
   'pumpHeadAreaM2', 'heatExchangerPrimeMl', 'otherPrimeMl', 'hExtWPerM2K', 'heOn', 'heEffectiveness', 'bathC',
   'primeC', 'primeHct', 'ratedFlowLPerMin', 'outletSat', 'outletPo2MmHg', 'oxygenatorDropMmHgPerLPerMin',
-  'satTarget', 'recircFraction', 'recircQrefLPerMin', 'cannulaFlowAt100MmHgLPerMin', 'cannulaMaxFlowLPerMin',
+  'satTarget', 'recircFraction', 'recircQrefMlPerKgMin', 'cannulaFlowAt100MmHgLPerMin', 'cannulaMaxFlowLPerMin',
   'returnFlowAt100MmHgLPerMin', 'suctionLimitMmHg', 'outletLimitMmHg', 'rapMmHg', 'bloodRhoKgPerM3',
   'bloodCpJPerKgK', 'gasRhoKgPerM3', 'gasCpJPerKgK', 'latentHeatJPerKg', 'pvcKWPerMK',
   'adultTubingIdInch', 'adultTubingWallM', 'adultTubingLengthM', 'adultOxygenatorAreaM2',

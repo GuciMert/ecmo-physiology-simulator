@@ -324,8 +324,8 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
       <thead><tr><th>Alternative</th><th>Result</th><th>Limit</th></tr></thead>
       <tbody>
         <tr><th>Raise the water bath until the patient holds 37 °C</th><td>Bath needed: <span id="aBath" class="live"></span> °C</td><td>ELSO keeps the bath below 40 °C; <span id="aBathLimit" class="live"></span></td></tr>
-        <tr><th>Halve the tubing length</th><td>Patient settles at <span id="aShort" class="live"></span> °C</td><td>Cannula and pump positions fix a minimum length; connectors and a bridge add volume back</td></tr>
-        <tr><th>Insulate the tubing (outer coefficient halved)</th><td>Patient settles at <span id="aInsul" class="live"></span> °C</td><td>Insulation hides clots and kinks from inspection (ELSO IV.A.5c asks for the whole circuit to be looked over)</td></tr>
+        <tr><th>Shorten the tubing to <span id="aShortM" class="live"></span> m</th><td>Patient settles at <span id="aShort" class="live"></span> °C</td><td>Cannula and pump positions fix a minimum length; connectors and a bridge add volume back</td></tr>
+        <tr><th>Insulate the circuit (outer coefficient <span id="aInsulH" class="live"></span> W/(m²·K))</th><td>Patient settles at <span id="aInsul" class="live"></span> °C</td><td>Insulation hides clots and kinks from inspection (ELSO IV.A.5c asks for the whole circuit to be looked over)</td></tr>
         <tr><th>Reduce the sweep gas to half</th><td>Patient settles at <span id="aGas" class="live"></span> °C</td><td>Sweep gas sets CO₂ clearance (ELSO IV.A.3); the thermal gain is <span id="aGasW" class="live"></span> W</td></tr>
         <tr><th>Rely on the radiant warmer</th><td>Warmer supplies <span id="aWarm" class="live"></span> W of its <span id="aWarmMax" class="live"></span> W</td><td>A servo warmer hides the circuit's loss; if it fails with the bath (power failure) the cooling rate is <span id="aWarmCool" class="live"></span> K/h</td></tr>
       </tbody>
@@ -535,7 +535,10 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
       source: 'Neonates in intensive care are nursed under a servo-controlled radiant warmer or in an incubator (standard NICU practice)' },
     warmerMaxW: { value: 25, min: 10, max: 40, unit: 'W', status: 'estimate',
       source: 'Estimate: radiant warmer irradiance 100-300 W/m2 at the mattress absorbed over ~0.1 m2 projected area',
-      note: 'Upper bound of heat a servo warmer can add to the infant; the warmer is modelled as proportional control with this cap.' },
+      note: 'Upper bound of heat a servo warmer can add to the infant; the warmer is modelled as proportional control (band warmerBandK) with this cap.' },
+    warmerBandK: { value: 0.2, min: 0.05, max: 1, unit: 'K', status: 'estimate', uq: true,
+      source: 'Estimate: servo radiant warmers hold the skin probe within a few tenths of a degree of the set point',
+      note: 'Proportional band of the warmer controller: full power this far below the set point, none above it. A proportional controller always settles a little below the set point; the offset is the needed power divided by the gain.' },
     warmerSetC: { value: 37, min: 35, max: 38, unit: 'C', status: 'guideline',
       source: ELSO + ', IV.B.5: temperature usually maintained close to 37 C' },
     lungFraction: { value: 0, min: 0, max: 1, unit: 'fraction', status: 'guideline',
@@ -606,8 +609,8 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     // ---- cannula --------------------------------------------------------
     recircFraction: { value: 0.15, min: 0, max: 0.6, unit: 'fraction', status: 'measured', uq: true,
       source: 'CFD at 120 mL/kg/min in a 3 kg atrium: Avalon Elite 13 Fr 0.15, Origen 13 Fr 0.38 (Rasooli et al. 2021); Origen malpositioned 0.39 +/- 0.04 (Jamil et al. 2020, doi:10.1177/0267659119874697); clinical neonate 0.34, range 0.15-0.57 (Clements et al. 2008, doi:10.1051/ject/200840184)' },
-    recircQrefLPerMin: { value: 0.36, min: 0.1, max: 1, unit: 'L/min', status: 'measured',
-      source: 'Flow at which the CFD recirculation fractions were computed: 120 mL/kg/min x 3 kg (Rasooli et al. 2021)',
+    recircQrefMlPerKgMin: { value: 120, min: 50, max: 250, unit: 'mL/kg/min', status: 'measured',
+      source: 'Flow per kg at which the CFD recirculation fractions were computed: 120 mL/kg/min in a 3 kg atrium (Rasooli et al. 2021)',
       note: 'Recirculation is scaled in proportion to flow about this reference, because van Heijst et al. 2001 (doi:10.1097/00002480-200107000-00015) found the fraction rising with flow from 50 to 150 mL/kg/min without giving a slope.' },
     cannulaFlowAt100MmHgLPerMin: { value: 0.691, min: 0.3, max: 1.2, unit: 'L/min', status: 'measured',
       source: 'Avalon Elite 13 Fr drainage lumen, flow at 100 mmHg (UM number) 0.691 L/min (Paulsen et al. 2013, doi:10.1097/MAT.0b013e3182746401, table seen in a secondary copy)',
@@ -751,7 +754,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     var W = {};
     W.met = si.metabolicW;
     W.env = si.patientUA * (s.Tp - si.roomC);
-    W.warmer = si.warmerOn ? Math.min(si.warmerMaxW, Math.max(0, si.warmerMaxW * (si.warmerSetC - s.Tp))) : 0;
+    W.warmer = si.warmerOn ? Math.min(si.warmerMaxW, Math.max(0, si.warmerMaxW * (si.warmerSetC - s.Tp) / si.p.warmerBandK)) : 0;
     W.exch = si.mdot * si.c * (s.Tc - s.Tp);                           // into the patient
     W.room = si.UA.total * (s.Tc - si.roomC);
     W.gas = si.GF > 0 ? si.GF * (si.gasRho * si.gasCp * (s.Tc - si.gasInC) + satVapourDensity(s.Tc) * si.L) : 0;
@@ -855,7 +858,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     var si = p.isSI ? p : read(p).si, q = si.p;
     var hb = (opts && Number.isFinite(opts.hbGPerDl)) ? opts.hbGPerDl : prime(si).hbGPerDl;
     var Q = si.Q * 6e4, CO = si.CO * 6e4, k = si.VO2 / (10 * CO);          // k: mL/dL extracted per pass
-    var R = Q > 0 ? Math.min(0.95, q.recircFraction * Q / q.recircQrefLPerMin) : 0;
+    var R = Q > 0 ? Math.min(0.95, q.recircFraction * q.pumpFlowMlPerKgMin / q.recircQrefMlPerKgMin) : 0;
     var Qeff = Math.min(Q * (1 - R), CO), capped = Q > 0 && Qeff >= CO;
     var a = Qeff / CO, f = q.lungFraction;
     var CoutFull = o2Content(1.0, q.outletPo2MmHg, hb), Csat = o2Content(0.98, PO2_ART, hb);
@@ -866,7 +869,10 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
       var Cin = R * CoutFull + (1 - R) * Cv, Cout = CoutFull, transfer = 0, rated = false;
       if (Q > 0) {
         transfer = Q * 10 * (CoutFull - Cin);
-        if (transfer > maxTransfer) { transfer = maxTransfer; rated = true; }
+        if (transfer > maxTransfer) {                 // C_in = R C_out + (1-R) C_v with C_out = C_in + T/(10 Q)
+          transfer = maxTransfer; rated = true;
+          Cin = Cv + R * transfer / (10 * Q * (1 - R));
+        }
         Cout = Cin + transfer / (Q * 10);
       }
       var Cpa = a * Cout + (1 - a) * Cv;
@@ -894,7 +900,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
   function oxygenClosedForm(p) {
     var si = read(p).si, q = si.p, hb = prime(si).hbGPerDl;
     var Q = si.Q * 6e4, CO = si.CO * 6e4, k = si.VO2 / (10 * CO);
-    var R = Q > 0 ? Math.min(0.95, q.recircFraction * Q / q.recircQrefLPerMin) : 0;
+    var R = Q > 0 ? Math.min(0.95, q.recircFraction * q.pumpFlowMlPerKgMin / q.recircQrefMlPerKgMin) : 0;
     var a = Math.min(Q * (1 - R), CO) / CO, f = q.lungFraction;
     var Cout = o2Content(1.0, q.outletPo2MmHg, hb), Csat = o2Content(0.98, PO2_ART, hb);
     return ((1 - f) * a * Cout + f * Csat - k) / (1 - (1 - f) * (1 - a));
@@ -953,14 +959,16 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     return { QLPerMin: Q, limit: why };
   }
   function flowForTarget(p, target) {
-    var mass = read(p).si.p.massKg;
-    for (var Q = 0; ; Q += 0.01) {
+    var mass = read(p).si.p.massKg, best = -1, step = 0.01;
+    for (var Q = step; ; Q += step) {
       var lim = flowLimit(p, Q);
-      if (lim) return { QLPerMin: Q, reachable: false, limit: lim };
+      if (lim) return { QLPerMin: Q - step, reachable: false, limit: lim };
       var o = oxygen(Object.assign({}, p, { pumpFlowMlPerKgMin: Q * 1000 / mass }));
       if (o.Sa >= target - 1e-9) return { QLPerMin: Q, reachable: true, limit: 'none' };
       if (o.rated) return { QLPerMin: Q, reachable: false, limit: 'rated' };
       if (o.capped) return { QLPerMin: Q, reachable: false, limit: 'cardiacOutput' };
+      if (o.Sa < best - 1e-9) return { QLPerMin: Q - step, reachable: false, limit: 'recirculation' };
+      best = o.Sa;
     }
   }
 
@@ -988,8 +996,8 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
   function applyScenario(p, sc) { return Object.assign({}, p, sc.set); }
 
   function headline(p) {
-    var off = Object.assign({}, p, { heOn: 0 });
-    var r = thermalRun(off, { hours: 1, dt: 5 });
+    var off = Object.assign({}, p, { heOn: 0 }), s0 = thermalSteady(Object.assign({}, p, { heOn: 1 }));
+    var r = thermalRun(off, { hours: 1, dt: 5, s0: { Tp: s0.Tp, Tc: s0.Tc } });
     var pr = prime(p), o = oxygen(p), st = thermalSteady(p);
     return { coolRateKPerH: r.Tp[0] - r.Tp[r.Tp.length - 1], Sa: o.Sa, hctCrystalloid: pr.hctAfter.crystalloid,
       hctBlood: pr.hctAfter.blood, TpSteady: st.Tp, TcSteady: st.Tc, heW: st.W.he, primeRatio: pr.ratio };
@@ -1020,7 +1028,10 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     var out = { coolRateKPerH: [], Sa: [], hctCrystalloid: [], TpSteady: [] };
     for (var i = 0; i < n; i++) {
       var q = Object.assign({}, p);
-      keys.forEach(function (k, j) { q[k] = P[k].min + (P[k].max - P[k].min) * (strata[j][i] + rnd()) / n; });
+      keys.forEach(function (k, j) {              // a key the user set stays at that value
+        var v = P[k].min + (P[k].max - P[k].min) * (strata[j][i] + rnd()) / n;
+        if (!(k in p) || p[k] === P[k].value) q[k] = v;
+      });
       var h = headline(q);
       out.coolRateKPerH.push(h.coolRateKPerH); out.Sa.push(h.Sa); out.hctCrystalloid.push(h.hctCrystalloid); out.TpSteady.push(h.TpSteady);
     }
@@ -1193,7 +1204,9 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
   function recompute() {
     var p = state.p, rd = M.read(p), si = rd.si, q = si.p;
     if (!state.scenario) state.hours = 2;
-    var base = M.thermalSteady(Object.assign({}, p, { heOn: 1 }));
+    // The run starts from the steady state before the event: bath on and, in a scenario, the warmer as it was before the failure.
+    var pre = Object.assign({}, p, { heOn: 1 }); if (state.scenario) pre.warmerOn = M.defaults().warmerOn;
+    var base = M.thermalSteady(pre);
     var s0 = { Tp: base.Tp, Tc: (q.primeC < q.bathC - 0.5) ? q.primeC : base.Tc };
     state.run = M.thermalRun(p, { hours: state.hours, dt: DT, s0: s0 });
     state.t = 0;
@@ -1202,11 +1215,12 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     var out = { si: si, q: q, st: st, o: o, pr: pr, cp: cp, need: need, h: h, clamped: rd.clamped };
     // alternatives
     out.bathNeeded = bathFor37(p);
-    out.tpShort = steadyTp(p, { tubingLengthM: Math.max(P.tubingLengthM.min, q.tubingLengthM / 2) });
-    out.tpInsul = steadyTp(p, { hExtWPerM2K: Math.max(P.hExtWPerM2K.min, q.hExtWPerM2K / 2) });
+    out.shortM = Math.max(P.tubingLengthM.min, q.tubingLengthM / 2); out.tpShort = steadyTp(p, { tubingLengthM: out.shortM });
+    out.insulH = Math.max(P.hExtWPerM2K.min, q.hExtWPerM2K / 2); out.tpInsul = steadyTp(p, { hExtWPerM2K: out.insulH });
     var stGas = M.thermalSteady(Object.assign({}, p, { gasToBloodRatio: q.gasToBloodRatio / 2 }));
     out.tpGas = stGas.Tp; out.gasGainW = st.W.gas - stGas.W.gas;
-    out.coolBoth = M.headline(Object.assign({}, p, { warmerOn: 0 })).coolRateKPerH;
+    var both = M.thermalRun(Object.assign({}, p, { heOn: 0, warmerOn: 0 }), { hours: 1, dt: DT, s0: s0 });
+    out.coolBoth = both.Tp[0] - both.Tp[both.Tp.length - 1];
     var mf = M.maxFlow(p); out.qMax = mf.QLPerMin; out.qMaxWhy = mf.limit; out.saAtQmax = M.oxygen(withFlow(p, out.qMax)).Sa;
     out.saRepo = M.oxygen(Object.assign({}, p, { recircFraction: 0.15 })).Sa;
     out.saHct = M.oxygen(p, { hbGPerDl: q.hctPatient * q.mchcGPerDl }).Sa;
@@ -1260,7 +1274,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     setText('wMet', fmt(st.W.met, 1)); setText('wEnv', fmt(st.W.env, 1)); setText('wWarm', fmt(st.W.warmer, 1)); setText('wRoom', fmt(st.W.room, 1));
     setText('wGas', fmt(st.W.gas, 2)); setText('wHe', fmt(st.W.he, 1)); setText('wExch', (st.W.exch >= 0 ? '+' : '−') + fmt(Math.abs(st.W.exch), 1));
     setText('aBath', fmt(out.bathNeeded, 1)); setText('aBathLimit', out.bathNeeded > 40 ? 'the needed setting exceeds it' : 'the needed setting is within it');
-    setText('aShort', fmt(out.tpShort, 1)); setText('aInsul', fmt(out.tpInsul, 1)); setText('aGas', fmt(out.tpGas, 1)); setText('aGasW', fmt(out.gasGainW, 2));
+    setText('aShortM', fmt(out.shortM, 2)); setText('aShort', fmt(out.tpShort, 1)); setText('aInsulH', fmt(out.insulH, 0)); setText('aInsul', fmt(out.tpInsul, 1)); setText('aGas', fmt(out.tpGas, 1)); setText('aGasW', fmt(out.gasGainW, 2));
     setText('aWarm', fmt(st.W.warmer, 1)); setText('aWarmMax', fmt(q.warmerMaxW, 0)); setText('aWarmCool', fmt(out.coolBoth, 1));
     // oxygen
     setText('sOxR', pct(o.R, 0)); setText('sOxQeff', fmt(o.Qeff * 1000, 0)); setText('sOxSa', pct(o.Sa));
@@ -1268,7 +1282,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
     setText('oR', pct(o.R)); setText('oSpre', pct(o.Spre)); setText('oTransfer', fmt(o.transferMlPerMin, 1)); setText('oDO2', fmt(o.DO2MlPerMin, 1)); setText('oVO2', fmt(o.VO2MlPerMin, 1));
     var need = out.need;
     setText('oNeed', need.reachable ? fmt(need.QLPerMin * 1000, 0) + ' mL/min (' + fmt(need.QLPerMin * 1000 / q.massKg, 0) + ' mL/kg/min), reachable' :
-      'not reachable: limited by ' + ({ range: 'the search range', cannula: 'the cannula flow range', drainage: 'drainage pressure', return: 'return pressure', rated: 'the oxygenator rated flow', cardiacOutput: 'the cardiac output', none: 'the flow range searched' })[need.limit] + ' at ' + fmt(need.QLPerMin * 1000, 0) + ' mL/min');
+      'not reachable: limited by ' + ({ range: 'the search range', cannula: 'the cannula flow range', drainage: 'drainage pressure', return: 'return pressure', rated: 'the oxygenator rated flow', cardiacOutput: 'the cardiac output', recirculation: 'recirculation (saturation falls beyond this flow)', none: 'the flow range searched' })[need.limit] + ' at ' + fmt(need.QLPerMin * 1000, 0) + ' mL/min');
     setText('aFlowSat', pct(out.saAtQmax)); setText('aFlowQ', fmt(out.qMax * 1000, 0)); setText('aFlowWhy', ({ cannula: 'the top of the measured 13 Fr flow range', drainage: 'the −300 mmHg drainage limit', 'return': 'the 400 mmHg return limit', range: 'the search range of ' + P.pumpFlowMlPerKgMin.max + ' mL/kg/min' })[out.qMaxWhy]); setText('aRepoSat', pct(out.saRepo)); setText('aHctSat', pct(out.saHct));
     // prime
     setText('sPrVol', fmt(pr.VprimeMl, 0)); setText('sPrBlood', fmt(pr.VbloodMl, 0)); setText('sPrHct', pct(pr.hct));
@@ -1413,7 +1427,7 @@ ul { padding-left: 20px; } ul li { margin-bottom: 4px; }
   // ---- CSV ------------------------------------------------------------------
   function csv() {
     var r = state.run, lines = ['# Neonatal ECMO Simulator ' + VERSION + ' run export', '# parameter,value,unit'];
-    Object.keys(P).forEach(function (k) { lines.push('# ' + k + ',' + state.p[k] + ',' + P[k].unit); });
+    Object.keys(P).forEach(function (k) { lines.push('# ' + k + ',' + state.out.q[k] + ',' + P[k].unit); });
     lines.push('t_s,Tp_C,Tc_C,metabolic_W,patient_loss_W,warmer_W,exchange_W,circuit_room_loss_W,gas_loss_W,heat_exchanger_W');
     for (var i = 0; i < r.t.length; i++) { var w = r.W[i]; lines.push([r.t[i], r.Tp[i].toFixed(4), r.Tc[i].toFixed(4), w.met.toFixed(3), w.env.toFixed(3), w.warmer.toFixed(3), w.exch.toFixed(3), w.room.toFixed(3), w.gas.toFixed(3), w.he.toFixed(3)].join(',')); }
     return lines.join('\n') + '\n';

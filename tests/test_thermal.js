@@ -112,4 +112,14 @@ T.test('mojoli_shape', () => {
     '-' + Math.max(...all).toFixed(1) + ' W; measured 58 +/- 12 W, range 37.5-90 W');
 });
 
+T.test('warmer_band', () => {
+  const p = M.defaults(), band = M.PARAMS.warmerBandK.value;
+  T.ok(band > 0 && band < 1, 'proportional band ' + band + ' K in the registry');
+  const si = M.read(p).si;
+  T.close(M.thermalRates({ Tp: p.warmerSetC - band / 2, Tc: 36 }, si).W.warmer, p.warmerMaxW / 2, 1e-9, 'half power half a band below the set point');
+  T.close(M.thermalRates({ Tp: p.warmerSetC - 2 * band, Tc: 36 }, si).W.warmer, p.warmerMaxW, 1e-9, 'full power two bands below');
+  const st = M.thermalSteady(Object.assign({}, p, { warmerMaxW: 40 }));
+  T.ok(st.Tp > p.warmerSetC - band && st.W.warmer < 40, 'with headroom (' + st.W.warmer.toFixed(1) + ' W of 40) the warmer holds the patient within a band of the set point (' + st.Tp.toFixed(2) + ' C)');
+});
+
 T.done();

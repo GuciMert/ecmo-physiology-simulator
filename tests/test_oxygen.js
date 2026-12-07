@@ -9,6 +9,23 @@ T.test('fick_identity', () => {
   T.close((o.Spre - o.Sv) / (o.Spost - o.Sv), o.R, 1e-9, 'R from saturations');
 });
 
+T.test('recirculation_per_kg', () => {
+  const R = m => { const p = M.defaults(); p.massKg = m; return M.oxygen(p).R; };
+  T.close(R(1.5), R(3), 1e-12, 'R at 1.5 kg equals R at 3 kg for the same mL/kg/min');
+  T.close(R(6), R(3), 1e-12, 'R at 6 kg equals R at 3 kg for the same mL/kg/min');
+});
+
+T.test('mixing_identity_rated', () => {
+  // Under the rated-flow cap the membrane cannot meet the demand (a deficit), and the
+  // recirculated blood must carry the real outlet content, not the full-saturation one.
+  const p = M.defaults(); p.massKg = 6; p.vo2MlPerKgMin = 9; p.ratedFlowLPerMin = 1.5; p.pumpFlowMlPerKgMin = 150; p.recircFraction = 0.05;
+  const o = M.oxygen(p);
+  T.ok(o.rated && o.deficit, 'rated case (rated ' + o.rated + ', deficit ' + o.deficit + ')');
+  T.close(o.Cin, o.R * o.Cout + (1 - o.R) * o.Cv, 1e-12, 'mL/dL drainage content is the mix of recirculated outlet blood and venous blood');
+  T.close(o.Q * 10 * (o.Cout - o.Cin), o.transferMlPerMin, 1e-9, 'mL O2/min added across the membrane equals the capped transfer');
+  T.close(o.transferMlPerMin, p.ratedFlowLPerMin * 10 * (M.o2Content(p.outletSat, 100, 12) - M.o2Content(0.75, 40, 12)), 1e-9, 'transfer sits at the rated cap');
+});
+
 T.test('closed_form', () => {
   const p = M.defaults(); p.ratedFlowLPerMin = 2.8;
   const o = M.oxygen(p);

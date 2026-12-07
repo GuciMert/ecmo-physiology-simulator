@@ -44,9 +44,9 @@ T.test('flow_for_target', () => {
   T.ok(f.reachable === true, 'target reachable at ' + f.QLPerMin.toFixed(3) + ' L/min');
   const q = Object.assign({}, p); q.pumpFlowMlPerKgMin = f.QLPerMin * 1e3 / p.massKg;
   T.ok(M.oxygen(q).Sa >= 0.80 - 1e-9, 'Sa at that flow ' + M.oxygen(q).Sa.toFixed(4));
-  p.cannulaFlowAt100MmHgLPerMin = 0.3; p.recircFraction = 0.5;
-  const g = M.flowForTarget(p, 0.95);
-  T.ok(g.limit === 'drainage', 'limit is drainage (got ' + g.limit + ', reachable ' + g.reachable + ')');
+  p.cannulaFlowAt100MmHgLPerMin = 0.3; p.cardiacOutputMlPerKgMin = M.PARAMS.cardiacOutputMlPerKgMin.max; p.vo2MlPerKgMin = M.PARAMS.vo2MlPerKgMin.max;
+  const g = M.flowForTarget(p, 0.999), m = M.maxFlow(p);
+  T.ok(g.limit === 'drainage' && Math.abs(g.QLPerMin - m.QLPerMin) < 1e-9, 'limit is drainage at the last usable flow (got ' + g.limit + ' ' + g.QLPerMin.toFixed(2) + ', maxFlow ' + m.QLPerMin.toFixed(2) + ')');
 });
 
 T.test('cannula_range', () => {
@@ -55,7 +55,12 @@ T.test('cannula_range', () => {
   T.ok(M.circuitPressures(p, 0.36).overCannulaRange === false, '0.36 L/min is within it');
   p.recircFraction = 0.42;
   const f = M.flowForTarget(p, 0.95);
-  T.ok(f.limit === 'cannula', 'unreachable target is limited by the cannula flow range (got ' + f.limit + ' at ' + f.QLPerMin.toFixed(2) + ' L/min)');
+  T.ok(f.limit === 'recirculation' && f.reachable === false, 'a saturation that falls with flow is reported as limited by recirculation (got ' + f.limit + ' at ' + f.QLPerMin.toFixed(2) + ' L/min)');
+  let best = 0; for (let Q = 0.01; Q < 0.76; Q += 0.01) best = Math.max(best, M.oxygen(Object.assign({}, p, { pumpFlowMlPerKgMin: Q * 1000 / p.massKg })).Sa);
+  T.close(M.oxygen(Object.assign({}, p, { pumpFlowMlPerKgMin: f.QLPerMin * 1000 / p.massKg })).Sa, best, 1e-9, 'the flow returned is the one with the highest saturation');
+  const c = Object.assign({}, M.defaults(), { massKg: 3.2, recircFraction: 0, cardiacOutputMlPerKgMin: M.PARAMS.cardiacOutputMlPerKgMin.max, vo2MlPerKgMin: M.PARAMS.vo2MlPerKgMin.max });
+  const g = M.flowForTarget(c, 0.999), m = M.maxFlow(c);
+  T.ok(g.limit === m.limit && Math.abs(g.QLPerMin - m.QLPerMin) < 1e-9, 'at a pressure or range limit flowForTarget returns the same flow as maxFlow (' + g.limit + ' ' + g.QLPerMin.toFixed(2) + ' vs ' + m.limit + ' ' + m.QLPerMin.toFixed(2) + ')');
 });
 
 T.test('max_flow', () => {
@@ -67,7 +72,7 @@ T.test('max_flow', () => {
   const q = Object.assign({}, p, { massKg: 1.5, cannulaMaxFlowLPerMin: 1.5, cannulaFlowAt100MmHgLPerMin: 1.2, returnFlowAt100MmHgLPerMin: 1.0 });
   const m2 = M.maxFlow(q);
   T.ok(m2.limit === 'range' && Math.abs(m2.QLPerMin - M.PARAMS.pumpFlowMlPerKgMin.max * 1.5 / 1000) < 1e-9, 'a small neonate with a large cannula is stopped by the registry range (got ' + m2.limit + ' at ' + m2.QLPerMin.toFixed(3) + ')');
-  const f = M.flowForTarget(Object.assign({}, q, { recircFraction: 0.6 }), 0.99);
+  const f = M.flowForTarget(Object.assign({}, q, { massKg: 1.7, recircFraction: 0.02, cardiacOutputMlPerKgMin: M.PARAMS.cardiacOutputMlPerKgMin.max, vo2MlPerKgMin: M.PARAMS.vo2MlPerKgMin.max }), 0.999);
   T.ok(f.limit === 'range' && f.reachable === false, 'flowForTarget reports the same limit (got ' + f.limit + ')');
   const f3 = M.flowForTarget(p, 0.80);
   T.ok(f3.QLPerMin <= cap + 1e-9, 'flowForTarget never returns a flow above the registry cap');

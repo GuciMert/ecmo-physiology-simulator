@@ -36,7 +36,7 @@ def rho_vsat(T):
 def rates(t, y, p, s):
     Tp, Tc = y
     env = p['patientUA_WPerK'] * (Tp - p['roomC'])
-    warmer = min(p['warmerMaxW'], max(0.0, p['warmerMaxW'] * (p['warmerSetC'] - Tp))) if p['warmerOn'] >= 0.5 else 0.0
+    warmer = min(p['warmerMaxW'], max(0.0, p['warmerMaxW'] * (p['warmerSetC'] - Tp) / p['warmerBandK'])) if p['warmerOn'] >= 0.5 else 0.0
     exch = s['mdot'] * s['c'] * (Tc - Tp)
     room = s['UA'] * (Tc - p['roomC'])
     gas = s['GF'] * (p['gasRhoKgPerM3'] * p['gasCpJPerKgK'] * (Tc - p['gasInC']) + rho_vsat(Tc) * p['latentHeatJPerKg']) if s['GF'] > 0 else 0.0
@@ -53,7 +53,7 @@ def content(sat, po2, hb):
 def oxygen(p, s, hb):
     Q, CO = s['Q'] * 6e4, s['CO'] * 6e4
     k = s['VO2'] / (10 * CO)
-    R = min(0.95, p['recircFraction'] * Q / p['recircQrefLPerMin']) if Q > 0 else 0.0
+    R = min(0.95, p['recircFraction'] * p['pumpFlowMlPerKgMin'] / p['recircQrefMlPerKgMin']) if Q > 0 else 0.0
     Qeff = min(Q * (1 - R), CO)
     a, f = Qeff / CO, p['lungFraction']
     Cout_full, Csat = content(1.0, p['outletPo2MmHg'], hb), content(0.98, 100, hb)
@@ -61,8 +61,10 @@ def oxygen(p, s, hb):
     def arterial(Cv):
         Cin = R * Cout_full + (1 - R) * Cv
         if Q > 0:
-            transfer = min(Q * 10 * (Cout_full - Cin), max_transfer)
-            Cout = Cin + transfer / (Q * 10)
+            if Q * 10 * (Cout_full - Cin) <= max_transfer:
+                Cout = Cout_full
+            else:   # rated: solve C_in - R C_out = (1-R) C_v and C_out - C_in = T/(10 Q) as a 2x2 system
+                Cin, Cout = np.linalg.solve([[1.0, -R], [-1.0, 1.0]], [(1 - R) * Cv, max_transfer / (10 * Q)])
         else:
             Cout = Cout_full
         Cpa = a * Cout + (1 - a) * Cv
